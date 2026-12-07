@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 
 import librosa
@@ -13,11 +14,48 @@ import soundfile as sf
 
 SR = 44100
 
+_FFMPEG: str | None = None
+
+
+def ffmpeg_exe() -> str | None:
+    """Path to ffmpeg: the one on PATH, else the copy bundled by the imageio-ffmpeg package."""
+    global _FFMPEG
+    if _FFMPEG is None:
+        _FFMPEG = shutil.which("ffmpeg") or ""
+        if not _FFMPEG:
+            try:
+                import imageio_ffmpeg
+
+                _FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
+            except Exception:
+                _FFMPEG = ""
+    return _FFMPEG or None
+
+
+def run_ffmpeg(args: list[str], capture: bool = False) -> subprocess.CompletedProcess:
+    """Run ffmpeg without flashing a console window on Windows."""
+    exe = ffmpeg_exe()
+    if not exe:
+        raise RuntimeError("ffmpeg not found")
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
+    return subprocess.run([exe, *args], check=not capture, capture_output=capture, text=capture, creationflags=flags)
+
 
 def load(path: str, sr: int = SR) -> np.ndarray:
-    """Load any format ffmpeg/soundfile can read, as stereo float32 at `sr`."""
-    y, _ = librosa.load(path, sr=sr, mono=False)
-    return as_stereo(y)
+    """Load any format soundfile or ffmpeg can read, as stereo float32 at `sr`."""
+    try:
+        y, _ = librosa.load(path, sr=sr, mono=False)
+        return as_stereo(y)
+    except Exception:
+        exe = ffmpeg_exe()
+        if not exe:
+            raise
+    # Formats libsndfile can't read (m4a, aac, opus...): decode with ffmpeg.
+    with tempfile.TemporaryDirectory() as tmp:
+        wav = os.path.join(tmp, "decoded.wav")
+        run_ffmpeg(["-y", "-loglevel", "error", "-i", path, "-ac", "2", "-ar", str(sr), wav])
+        y, _ = sf.read(wav, dtype="float32", always_2d=True)
+    return as_stereo(y.T)
 
 
 def as_stereo(y: np.ndarray) -> np.ndarray:
@@ -43,15 +81,16 @@ def save(path: str, y: np.ndarray, sr: int = SR) -> str:
     if ext in (".wav", ".flac", ".ogg"):
         sf.write(path, y.T, sr, subtype="PCM_16" if ext == ".wav" else None)
         return path
-    if not shutil.which("ffmpeg"):
+    exe = ffmpeg_exe()
+    if not exe:
         raise RuntimeError(f"ffmpeg is needed to write {ext} files; save as .wav instead")
     with tempfile.TemporaryDirectory() as tmp:
         wav = os.path.join(tmp, "out.wav")
         sf.write(wav, y.T, sr, subtype="PCM_16")
-        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", wav]
+        cmd = ["-y", "-loglevel", "error", "-i", wav]
         if ext == ".mp3":
             cmd += ["-codec:a", "libmp3lame", "-b:a", "320k"]
-        subprocess.run(cmd + [path], check=True)
+        run_ffmpeg(cmd + [path])
     return path
 
 

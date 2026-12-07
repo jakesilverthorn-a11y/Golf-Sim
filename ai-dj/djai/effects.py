@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import os
-import shutil
-import subprocess
 import tempfile
 
 import librosa
@@ -12,7 +10,7 @@ import numpy as np
 import soundfile as sf
 from scipy import signal
 
-from .audio import as_stereo
+from .audio import as_stereo, ffmpeg_exe, run_ffmpeg
 
 _RUBBERBAND: bool | None = None
 
@@ -21,8 +19,8 @@ def _has_rubberband() -> bool:
     global _RUBBERBAND
     if _RUBBERBAND is None:
         _RUBBERBAND = False
-        if shutil.which("ffmpeg"):
-            out = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True).stdout
+        if ffmpeg_exe():
+            out = run_ffmpeg(["-hide_banner", "-filters"], capture=True).stdout
             _RUBBERBAND = " rubberband " in out
     return _RUBBERBAND
 
@@ -42,7 +40,7 @@ def stretch_and_shift(y: np.ndarray, sr: int, rate: float = 1.0, semitones: floa
             src, dst = os.path.join(tmp, "in.wav"), os.path.join(tmp, "out.wav")
             sf.write(src, y.T, sr, subtype="FLOAT")
             filt = f"rubberband=tempo={rate:.6f}:pitch={2 ** (semitones / 12):.6f}:transients=crisp:pitchq=quality"
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-af", filt, dst], check=True)
+            run_ffmpeg(["-y", "-loglevel", "error", "-i", src, "-af", filt, dst])
             out, _ = sf.read(dst, dtype="float32", always_2d=True)
             return as_stereo(out.T)
     chans = []

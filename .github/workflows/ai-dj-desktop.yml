@@ -1,0 +1,99 @@
+name: AI DJ desktop app
+
+on:
+  push:
+    paths:
+      - "ai-dj/**"
+      - ".github/workflows/ai-dj-desktop.yml"
+    tags:
+      - "ai-dj-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write  # to attach builds to a release when a tag is pushed
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: ai-dj } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: AI-DJ-Windows
+          - os: macos-latest
+            artifact: AI-DJ-macOS
+          - os: ubuntu-22.04
+            artifact: AI-DJ-Linux
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { working-directory: ai-dj, shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+
+      - name: Linux GUI libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 \
+            libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 libnss3 libxcomposite1 libxdamage1 \
+            libxrandr2 libxtst6 libxkbfile1 xvfb
+
+      - name: Install
+        run: |
+          pip install ".[desktop]" pyinstaller pillow
+          if [ "$RUNNER_OS" = "Linux" ]; then pip install "pywebview[qt]"; fi
+
+      - name: Build
+        working-directory: ai-dj/packaging
+        run: |
+          python make_icons.py
+          pyinstaller ai-dj.spec --noconfirm
+
+      - name: Self-test the packaged app
+        working-directory: ai-dj/packaging/dist
+        shell: pwsh
+        run: |
+          if ($IsWindows) {
+            $p = Start-Process -FilePath "AI DJ/AI DJ.exe" -ArgumentList "--self-test" -Wait -PassThru -NoNewWindow
+            if ($p.ExitCode -ne 0) { throw "self-test failed: $($p.ExitCode)" }
+          } elseif ($IsMacOS) {
+            & "AI DJ.app/Contents/MacOS/AI DJ" --self-test
+            if ($LASTEXITCODE -ne 0) { throw "self-test failed" }
+          } else {
+            & "AI DJ/AI DJ" --self-test
+            if ($LASTEXITCODE -ne 0) { throw "self-test failed" }
+          }
+
+      - name: Package
+        working-directory: ai-dj/packaging/dist
+        run: |
+          case "$RUNNER_OS" in
+            Windows) 7z a -tzip "../../../${{ matrix.artifact }}.zip" "AI DJ" ;;
+            macOS)   hdiutil create -volname "AI DJ" -srcfolder "AI DJ.app" -ov -format UDZO "../../../${{ matrix.artifact }}.dmg" ;;
+            Linux)   tar -czf "../../../${{ matrix.artifact }}.tar.gz" "AI DJ" ;;
+          esac
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}.*
+          retention-days: 30
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/ai-dj-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.artifact }}.*

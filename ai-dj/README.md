@@ -29,7 +29,32 @@ Three kinds of AI are involved:
 Without any keys, the 10 built-in genres plus every tempo, key, instrument and effect
 control work offline.
 
-## Install
+## Desktop app
+
+AI DJ runs as a normal desktop program on Windows, macOS and Linux: open a song with the
+file picker (or drag it onto the window), choose what to do, listen, and **Save** the
+result wherever you like. API keys go in **Settings** and are saved on your computer.
+Everything it needs, including ffmpeg, is inside the app.
+
+**Get it:** every push builds the app on GitHub. Open the repository's **Actions** tab,
+pick the latest *AI DJ desktop app* run, and download from **Artifacts**:
+
+| System | File | How to run |
+|---|---|---|
+| Windows 10/11 | `AI-DJ-Windows` (.zip) | Unzip, open the `AI DJ` folder, double-click **AI DJ.exe**. If SmartScreen warns, choose *More info -> Run anyway*. |
+| macOS 12+ (Apple Silicon) | `AI-DJ-macOS` (.dmg) | Open the .dmg and drag **AI DJ** to Applications. First launch: right-click -> *Open* (or *System Settings -> Privacy & Security -> Open Anyway*). |
+| Linux (x86-64) | `AI-DJ-Linux` (.tar.gz) | Extract and run `AI DJ/AI DJ`. |
+
+The warnings appear because the app isn't code-signed. Pushing a tag such as
+`ai-dj-v0.2.0` also publishes all three files on a GitHub Release.
+
+**Run it from source** instead: `pip install -e ".[desktop]"` then `ai-dj` (or `djai app`).
+On Linux also `pip install "pywebview[qt]"`.
+
+**Build it yourself:** `cd packaging && python make_icons.py && pyinstaller ai-dj.spec`
+(builds for the system you run it on). Output goes to `packaging/dist/`.
+
+## Install (command line and browser versions)
 
 ```bash
 cd ai-dj
@@ -106,7 +131,10 @@ effects and feed them back with `--preset`.
 | `djai/pipeline.py` | ties it together |
 | `djai/stylist.py` | Claude designs presets from text |
 | `djai/ai.py` | MusicGen-Melody via Replicate or locally |
-| `djai/web.py`, `djai/static/index.html` | web interface |
+| `djai/web.py`, `djai/static/index.html` | the interface (browser and desktop) |
+| `djai/desktop.py` | desktop window, native open/save dialogs |
+| `djai/settings.py` | API keys and output folder, stored per user |
+| `packaging/` | icon and PyInstaller recipe for the desktop builds |
 | `djai/cli.py` | `djai` command |
 
 Run the tests with `pytest` (no network or keys needed; a test song is synthesised).

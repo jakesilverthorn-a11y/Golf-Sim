@@ -34,7 +34,7 @@
   label.row { display: grid; grid-template-columns: 110px 1fr 70px; align-items: center; gap: 12px; margin: 10px 0; }
   label.row output { text-align: right; font-variant-numeric: tabular-nums; }
   input[type=range] { width: 100%; accent-color: var(--accent); }
-  input[type=text], input[type=number], select { width: 100%; background: var(--bg); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 8px 10px; font: inherit; }
+  input[type=text], input[type=number], input[type=password], select { width: 100%; background: var(--bg); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 8px 10px; font: inherit; }
   .or { color: var(--muted); font-size: 12px; margin: 12px 0 8px; }
   .go { width: 100%; padding: 14px; font: inherit; font-weight: 600; font-size: 16px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; }
   .go:disabled { opacity: .45; cursor: default; }
@@ -46,11 +46,39 @@
   .result header { padding: 0; border: 0; justify-content: space-between; }
   .result a { color: var(--accent); }
   .toggle { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+  .btn { border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 6px; padding: 6px 12px; font: inherit; font-size: 13.5px; cursor: pointer; text-decoration: none; }
+  .btn:hover { border-color: var(--muted); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  header .spacer { flex: 1; }
+  .actions { display: flex; gap: 8px; align-items: center; }
+  .saved { color: var(--accent-2); font-size: 13px; margin-top: 8px; word-break: break-all; }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 22px; width: min(520px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  dialog h3 { margin: 0 0 14px; }
+  dialog label { display: block; margin: 14px 0 6px; font-size: 13px; color: var(--muted); }
+  dialog .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+  .pill { font-size: 11.5px; padding: 1px 8px; border-radius: 999px; margin-left: 6px; }
+  .pill.ok { background: rgba(47,191,143,.18); color: var(--accent-2); }
+  .pill.no { background: rgba(139,147,167,.15); color: var(--muted); }
+  .folder { display: flex; gap: 8px; }
   @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
-<header><h1>AI DJ</h1><span>re-style any song: genre, tempo, key, instruments</span></header>
+<header><h1>AI DJ</h1><span>re-style any song: genre, tempo, key, instruments</span><div class="spacer"></div><button class="btn" id="openSettings">Settings</button></header>
+<dialog id="settings">
+  <h3>Settings</h3>
+  <label>Anthropic API key <span class="pill" id="pAnthropic"></span></label>
+  <input type="password" id="kAnthropic" placeholder="sk-ant-... (for &quot;describe any style&quot;)" autocomplete="off">
+  <label>Replicate API token <span class="pill" id="pReplicate"></span></label>
+  <input type="password" id="kReplicate" placeholder="r8_... (for MusicGen in the cloud)" autocomplete="off">
+  <div class="hint">Keys are saved on this computer only. Leave a box empty to keep the current key; type a space to remove it.</div>
+  <div id="folderRow" hidden>
+    <label>Save mixes to</label>
+    <div class="folder"><input type="text" id="outDir" readonly><button class="btn" id="chooseDir" type="button">Choose…</button></div>
+  </div>
+  <div class="foot"><button class="btn" id="closeSettings" type="button">Cancel</button><button class="btn primary" id="saveSettings" type="button">Save</button></div>
+</dialog>
 <main>
   <section class="wide">
     <h2>1. Load a song</h2>
@@ -117,7 +145,13 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-const state = { song: null, genre: null, add: new Set(), fx: new Set(), tempoTouched: false };
+const state = { song: null, songName: "", genre: null, add: new Set(), fx: new Set(), tempoTouched: false, desktop: false, settings: {} };
+
+// The desktop app exposes native dialogs as window.pywebview.api once it is ready.
+const desktopApi = () => new Promise((resolve) => {
+  if (window.pywebview && window.pywebview.api) return resolve(window.pywebview.api);
+  window.addEventListener("pywebviewready", () => resolve(window.pywebview.api), { once: true });
+});
 
 function chip(label, onClick, cls = "") {
   const b = document.createElement("button");
@@ -128,6 +162,8 @@ function chip(label, onClick, cls = "") {
 
 async function loadOptions() {
   const o = await (await fetch("/api/options")).json();
+  state.desktop = o.desktop; showSettings(o.settings);
+  if (o.desktop) { $("folderRow").hidden = false; $("drop").textContent = "Click to open a song, or drop one here"; }
   for (const g of o.genres) {
     $("genres").append(chip(g.name, (b) => {
       const was = state.genre === g.name;
@@ -168,24 +204,32 @@ $("pitch").addEventListener("input", () => { const v = +$("pitch").value; $("pit
 $("aiMix").addEventListener("input", () => { $("aiMixOut").textContent = `${Math.round($("aiMix").value * 100)}%`; });
 
 const drop = $("drop");
-drop.addEventListener("click", () => $("file").click());
+drop.addEventListener("click", async () => {
+  if (!state.desktop) return $("file").click();
+  const path = await (await desktopApi()).choose_song();
+  if (path) openSong(fetch("/api/open_path", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path }) }), path.split(/[\\/]/).pop());
+});
 drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
 drop.addEventListener("dragleave", () => drop.classList.remove("over"));
 drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); });
 $("file").addEventListener("change", () => { if ($("file").files[0]) upload($("file").files[0]); });
 
-async function upload(file) {
-  drop.textContent = `Analysing ${file.name}…`;
+function upload(file) {
   const fd = new FormData(); fd.append("file", file);
-  const r = await fetch("/api/upload", { method: "POST", body: fd });
+  openSong(fetch("/api/upload", { method: "POST", body: fd }), file.name);
+}
+
+async function openSong(request, name) {
+  drop.textContent = `Analysing ${name}…`;
+  const r = await request;
   if (!r.ok) { drop.textContent = "Could not read that file. Try another."; return; }
   const d = await r.json();
-  state.song = d.id;
+  state.song = d.id; state.songName = name.replace(/\.[^.]+$/, "");
   const a = d.analysis;
   $("sName").textContent = a.name; $("sBpm").textContent = a.bpm; $("sKey").textContent = a.key; $("sDur").textContent = a.duration_sec;
   $("sChords").textContent = "chords: " + a.chords;
   $("orig").src = d.url; $("songInfo").hidden = false;
-  drop.textContent = "Drop another song to replace";
+  drop.textContent = state.desktop ? "Click to open another song, or drop one here" : "Drop another song to replace";
   updateGo();
 }
 
@@ -215,12 +259,28 @@ function addResult(j, body) {
   const s = j.summary;
   const name = body.style || body.genre || "remix";
   const extras = [...body.add, ...body.fx].join(", ");
+  const fileName = `${state.songName || "song"} (${name}).mp3`;
   const el = document.createElement("div");
   el.className = "result";
-  el.innerHTML = `<header><b></b><a download>download</a></header>
-    <div class="hint"></div><audio controls></audio>`;
-  el.querySelector("b").textContent = name;
-  el.querySelector("a").href = j.url;
+  el.innerHTML = `<header><b></b><div class="actions"></div></header>
+    <div class="hint"></div><audio controls></audio><div class="saved" hidden></div>`;
+  el.querySelector("b").textContent = `${state.songName} → ${name}`;
+  const actions = el.querySelector(".actions");
+  if (state.desktop) {
+    const save = document.createElement("button"); save.className = "btn primary"; save.textContent = "Save…";
+    save.addEventListener("click", async () => {
+      const api = await desktopApi();
+      const path = await api.save_result(j.file, fileName);
+      if (!path) return;
+      const saved = el.querySelector(".saved"); saved.hidden = false; saved.textContent = `Saved to ${path} `;
+      const show = document.createElement("button"); show.className = "btn"; show.textContent = "Show in folder";
+      show.addEventListener("click", () => api.reveal(path)); saved.append(show);
+    });
+    actions.append(save);
+  } else {
+    const a = document.createElement("a"); a.className = "btn"; a.textContent = "Download"; a.href = j.url; a.download = fileName;
+    actions.append(a);
+  }
   el.querySelector(".hint").textContent = `${s.original.bpm} → ${s.result.bpm} BPM · ${s.result.key} · ${s.result.duration_sec}s` + (extras ? ` · + ${extras}` : "");
   el.querySelector("audio").src = j.url;
   $("results").prepend(el); $("resultsBox").hidden = false;
@@ -231,6 +291,29 @@ function addResult(j, body) {
 document.addEventListener("play", (e) => {
   document.querySelectorAll("audio").forEach((a) => { if (a !== e.target) a.pause(); });
 }, true);
+
+function showSettings(st) {
+  state.settings = st;
+  for (const [id, ok] of [["pAnthropic", st.anthropic], ["pReplicate", st.replicate]]) {
+    $(id).className = "pill " + (ok ? "ok" : "no"); $(id).textContent = ok ? "set" : "not set";
+  }
+  $("outDir").value = st.output_dir || "";
+  $("ai").options[1].textContent = "Replicate cloud" + (st.replicate ? "" : " (add a token in Settings)");
+  $("style").placeholder = st.anthropic ? 'e.g. "sea shanty", "bossa nova", "80s arena rock"' : 'e.g. "sea shanty" (add an Anthropic key in Settings)';
+}
+$("openSettings").addEventListener("click", () => { $("kAnthropic").value = ""; $("kReplicate").value = ""; $("settings").showModal(); });
+$("closeSettings").addEventListener("click", () => $("settings").close());
+$("chooseDir").addEventListener("click", async () => {
+  const dir = await (await desktopApi()).choose_folder();
+  if (dir) $("outDir").value = dir;
+});
+$("saveSettings").addEventListener("click", async () => {
+  const body = {};
+  if ($("kAnthropic").value) body.anthropic_api_key = $("kAnthropic").value;
+  if ($("kReplicate").value) body.replicate_api_token = $("kReplicate").value;
+  const r = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  showSettings(await r.json()); $("settings").close();
+});
 
 loadOptions();
 </script>

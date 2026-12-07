@@ -16,20 +16,25 @@ dependencies = [
   "requests",
   "pydantic>=2",
   "anthropic",
+  "imageio-ffmpeg",
 ]
 
 [project.optional-dependencies]
+desktop = ["pywebview>=5", "imageio-ffmpeg"]
 local-ai = ["torch", "transformers>=4.40"]
 dev = ["pytest"]
 
 [project.scripts]
 djai = "djai.cli:main"
 
+[project.gui-scripts]
+ai-dj = "djai.desktop:main"
+
 [tool.setuptools]
 packages = ["djai"]
 
 [tool.setuptools.package-data]
-djai = ["static/*.html"]
+djai = ["static/*.html", "static/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

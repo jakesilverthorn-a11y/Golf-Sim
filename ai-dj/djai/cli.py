@@ -112,6 +112,12 @@ def cmd_serve(args) -> None:
     app.run(host=args.host, port=args.port, threaded=True)
 
 
+def cmd_app(args) -> None:
+    from .desktop import main as desktop_main
+
+    sys.exit(desktop_main([]))
+
+
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="djai", description="AI DJ: change a song's genre, tempo, key and instruments.")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -149,6 +155,8 @@ def main(argv=None) -> None:
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=5000)
     s.set_defaults(func=cmd_serve)
+
+    sub.add_parser("app", help="open the desktop app").set_defaults(func=cmd_app)
 
     args = p.parse_args(argv)
     args.func(args)

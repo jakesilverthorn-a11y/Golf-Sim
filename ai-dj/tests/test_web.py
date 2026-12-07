@@ -35,4 +35,5 @@ def test_upload_transform_and_download(song, tmp_path):
 def test_rejects_bad_input(tmp_path):
     c = create_app(str(tmp_path)).test_client()
     assert c.post("/api/upload", data={"file": (io.BytesIO(b"x"), "evil.exe")}, content_type="multipart/form-data").status_code == 400
-    assert c.post("/api/transform", json={"id": "../../etc"}).status_code == 400
+    assert c.post("/api/transform", json={"id": "../../etc"}).status_code == 404
+    assert c.post("/api/open_path", json={"path": "/etc/passwd"}).status_code == 403  # browser mode
