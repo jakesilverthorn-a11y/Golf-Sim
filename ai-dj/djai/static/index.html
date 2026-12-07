@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI DJ</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --line: #262b36; --text: #e8eaf0; --muted: #8b93a7;
+    --accent: #4f8cff; --accent-2: #2fbf8f; --warn: #e5a13a; --err: #e5534b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 18px 24px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 14px; }
+  header h1 { margin: 0; font-size: 20px; letter-spacing: .02em; }
+  header span { color: var(--muted); font-size: 13px; }
+  main { max-width: 1080px; margin: 0 auto; padding: 20px 24px 60px; display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  section.wide { grid-column: 1 / -1; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  .drop { border: 1.5px dashed var(--line); border-radius: 8px; padding: 26px; text-align: center; color: var(--muted); cursor: pointer; transition: border-color .15s; }
+  .drop.over, .drop:hover { border-color: var(--accent); color: var(--text); }
+  .stats { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 12px; }
+  .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .stat small { color: var(--muted); }
+  .chords { color: var(--muted); font-size: 13px; margin-top: 8px; font-family: ui-monospace, Menlo, monospace; }
+  audio { width: 100%; margin-top: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 999px; padding: 6px 13px; cursor: pointer; font: inherit; font-size: 14px; }
+  .chip:hover { border-color: var(--muted); }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chip.green.on { background: var(--accent-2); border-color: var(--accent-2); }
+  .desc { color: var(--muted); font-size: 13px; min-height: 20px; margin-top: 10px; }
+  label.row { display: grid; grid-template-columns: 110px 1fr 70px; align-items: center; gap: 12px; margin: 10px 0; }
+  label.row output { text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  input[type=text], input[type=number], select { width: 100%; background: var(--bg); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 8px 10px; font: inherit; }
+  .or { color: var(--muted); font-size: 12px; margin: 12px 0 8px; }
+  .go { width: 100%; padding: 14px; font: inherit; font-weight: 600; font-size: 16px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; }
+  .go:disabled { opacity: .45; cursor: default; }
+  .log { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; color: var(--muted); white-space: pre-wrap; max-height: 160px; overflow: auto; margin-top: 12px; }
+  .err { color: var(--err); }
+  .hint { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+  .results { display: grid; gap: 12px; }
+  .result { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .result header { padding: 0; border: 0; justify-content: space-between; }
+  .result a { color: var(--accent); }
+  .toggle { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header><h1>AI DJ</h1><span>re-style any song: genre, tempo, key, instruments</span></header>
+<main>
+  <section class="wide">
+    <h2>1. Load a song</h2>
+    <div class="drop" id="drop">Drop an audio file here, or click to choose (mp3, wav, flac, m4a, ogg)</div>
+    <input type="file" id="file" accept="audio/*" hidden>
+    <div id="songInfo" hidden>
+      <div class="stats">
+        <div class="stat"><b id="sName">-</b><small>track</small></div>
+        <div class="stat"><b id="sBpm">-</b><small>BPM</small></div>
+        <div class="stat"><b id="sKey">-</b><small>key</small></div>
+        <div class="stat"><b id="sDur">-</b><small>seconds</small></div>
+      </div>
+      <div class="chords" id="sChords"></div>
+      <audio id="orig" controls></audio>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Make it&hellip;</h2>
+    <div class="chips" id="genres"></div>
+    <div class="desc" id="genreDesc"></div>
+    <div class="or">or describe any style and let Claude design it</div>
+    <input type="text" id="style" placeholder='e.g. "sea shanty", "bossa nova", "80s arena rock"'>
+  </section>
+
+  <section>
+    <h2>3. Tempo &amp; key</h2>
+    <label class="row"><span>Speed</span><input type="range" id="tempo" min="0.5" max="1.6" step="0.01" value="1"><output id="tempoOut">auto</output></label>
+    <label class="row"><span>Target BPM</span><input type="number" id="bpm" min="40" max="220" placeholder="auto"><span></span></label>
+    <label class="row"><span>Key shift</span><input type="range" id="pitch" min="-12" max="12" step="1" value="0"><output id="pitchOut">0</output></label>
+    <div class="hint">Leave speed at "auto" and the genre picks a tempo that suits it.</div>
+  </section>
+
+  <section>
+    <h2>4. Add instruments</h2>
+    <div class="chips" id="instruments"></div>
+    <div class="hint">Added parts follow the song's beat and chords.</div>
+    <label class="toggle"><input type="checkbox" id="noDrums"> Remove the song's original drums</label>
+  </section>
+
+  <section>
+    <h2>5. Effects</h2>
+    <div class="chips" id="effects"></div>
+    <h2 style="margin-top:18px">Generative AI (MusicGen)</h2>
+    <select id="ai">
+      <option value="">Off: fast, runs locally</option>
+      <option value="replicate">Replicate cloud (needs REPLICATE_API_TOKEN)</option>
+      <option value="local">Local model (needs torch + GPU)</option>
+    </select>
+    <label class="row"><span>AI blend</span><input type="range" id="aiMix" min="0" max="1" step="0.05" value="1"><output id="aiMixOut">100%</output></label>
+    <div class="hint">AI writes new music in the style, following the song's melody. Takes a few minutes.</div>
+  </section>
+
+  <section class="wide">
+    <button class="go" id="go" disabled>Load a song to start</button>
+    <div class="log" id="log"></div>
+  </section>
+
+  <section class="wide" id="resultsBox" hidden>
+    <h2>Results</h2>
+    <div class="results" id="results"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const state = { song: null, genre: null, add: new Set(), fx: new Set(), tempoTouched: false };
+
+function chip(label, onClick, cls = "") {
+  const b = document.createElement("button");
+  b.className = "chip " + cls; b.textContent = label; b.type = "button";
+  b.addEventListener("click", () => onClick(b));
+  return b;
+}
+
+async function loadOptions() {
+  const o = await (await fetch("/api/options")).json();
+  for (const g of o.genres) {
+    $("genres").append(chip(g.name, (b) => {
+      const was = state.genre === g.name;
+      document.querySelectorAll("#genres .chip").forEach((c) => c.classList.remove("on"));
+      state.genre = was ? null : g.name;
+      if (!was) { b.classList.add("on"); $("style").value = ""; }
+      $("genreDesc").textContent = was ? "" : `${g.description} (${g.bpm_range[0]}-${g.bpm_range[1]} BPM)`;
+      updateGo();
+    }));
+  }
+  for (const i of o.instruments) {
+    $("instruments").append(chip(i, (b) => { b.classList.toggle("on"); state.add.has(i) ? state.add.delete(i) : state.add.add(i); updateGo(); }, "green"));
+  }
+  for (const f of o.effects) {
+    $("effects").append(chip(f, (b) => { b.classList.toggle("on"); state.fx.has(f) ? state.fx.delete(f) : state.fx.add(f); updateGo(); }, "green"));
+  }
+}
+
+function updateGo() {
+  const go = $("go");
+  if (!state.song) { go.disabled = true; go.textContent = "Load a song to start"; return; }
+  go.disabled = false;
+  const what = $("style").value.trim() ? `"${$("style").value.trim()}"` : (state.genre || "remix");
+  go.textContent = `Transform → ${what}`;
+}
+
+$("style").addEventListener("input", () => {
+  if ($("style").value.trim()) {
+    state.genre = null; $("genreDesc").textContent = "";
+    document.querySelectorAll("#genres .chip").forEach((c) => c.classList.remove("on"));
+  }
+  updateGo();
+});
+$("tempo").addEventListener("input", () => { state.tempoTouched = true; $("bpm").value = ""; $("tempoOut").textContent = `${Math.round($("tempo").value * 100)}%`; });
+$("tempo").addEventListener("dblclick", () => { state.tempoTouched = false; $("tempo").value = 1; $("tempoOut").textContent = "auto"; });
+$("bpm").addEventListener("input", () => { state.tempoTouched = false; $("tempo").value = 1; $("tempoOut").textContent = $("bpm").value ? "-" : "auto"; });
+$("pitch").addEventListener("input", () => { const v = +$("pitch").value; $("pitchOut").textContent = v > 0 ? `+${v}` : `${v}`; });
+$("aiMix").addEventListener("input", () => { $("aiMixOut").textContent = `${Math.round($("aiMix").value * 100)}%`; });
+
+const drop = $("drop");
+drop.addEventListener("click", () => $("file").click());
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); });
+$("file").addEventListener("change", () => { if ($("file").files[0]) upload($("file").files[0]); });
+
+async function upload(file) {
+  drop.textContent = `Analysing ${file.name}…`;
+  const fd = new FormData(); fd.append("file", file);
+  const r = await fetch("/api/upload", { method: "POST", body: fd });
+  if (!r.ok) { drop.textContent = "Could not read that file. Try another."; return; }
+  const d = await r.json();
+  state.song = d.id;
+  const a = d.analysis;
+  $("sName").textContent = a.name; $("sBpm").textContent = a.bpm; $("sKey").textContent = a.key; $("sDur").textContent = a.duration_sec;
+  $("sChords").textContent = "chords: " + a.chords;
+  $("orig").src = d.url; $("songInfo").hidden = false;
+  drop.textContent = "Drop another song to replace";
+  updateGo();
+}
+
+$("go").addEventListener("click", async () => {
+  const body = {
+    id: state.song, genre: state.genre, style: $("style").value.trim() || null,
+    tempo: state.tempoTouched ? +$("tempo").value : null, bpm: $("bpm").value || null,
+    pitch: +$("pitch").value, add: [...state.add], fx: [...state.fx], no_drums: $("noDrums").checked,
+    ai: $("ai").value || null, ai_mix: +$("aiMix").value,
+  };
+  $("go").disabled = true; $("log").textContent = "starting…";
+  const { job } = await (await fetch("/api/transform", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+  poll(job, body);
+});
+
+async function poll(job, body) {
+  const j = await (await fetch(`/api/jobs/${job}`)).json();
+  $("log").textContent = j.log.join("\n");
+  $("log").scrollTop = 1e9;
+  if (j.status === "running") return setTimeout(() => poll(job, body), 700);
+  updateGo();
+  if (j.status === "error") { $("log").innerHTML += `\n<span class="err">${j.error.replace(/</g, "&lt;")}</span>`; return; }
+  addResult(j, body);
+}
+
+function addResult(j, body) {
+  const s = j.summary;
+  const name = body.style || body.genre || "remix";
+  const extras = [...body.add, ...body.fx].join(", ");
+  const el = document.createElement("div");
+  el.className = "result";
+  el.innerHTML = `<header><b></b><a download>download</a></header>
+    <div class="hint"></div><audio controls></audio>`;
+  el.querySelector("b").textContent = name;
+  el.querySelector("a").href = j.url;
+  el.querySelector(".hint").textContent = `${s.original.bpm} → ${s.result.bpm} BPM · ${s.result.key} · ${s.result.duration_sec}s` + (extras ? ` · + ${extras}` : "");
+  el.querySelector("audio").src = j.url;
+  $("results").prepend(el); $("resultsBox").hidden = false;
+  el.querySelector("audio").play().catch(() => {});
+}
+
+// only one player at a time, like a DJ cueing tracks
+document.addEventListener("play", (e) => {
+  document.querySelectorAll("audio").forEach((a) => { if (a !== e.target) a.pause(); });
+}, true);
+
+loadOptions();
+</script>
+</body>
+</html>

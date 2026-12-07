@@ -1,0 +1,62 @@
+import numpy as np
+import pytest
+
+from djai import genres
+from djai.cli import parse_layer
+from djai.pipeline import TransformOptions, choose_rate, transform
+
+SR = 44100
+
+
+@pytest.mark.parametrize("bpm,lo,hi,expect_rate,expect_mult", [
+    (126, 124, 130, 1.0, 1.0),     # already in range
+    (100, 124, 130, 1.24, 1.0),    # speed up
+    (64, 124, 130, 1.0, 2.0),      # ballad counted in double time, not sped up 2x
+    (60, 124, 130, 124 / 120, 2.0),
+    (170, 84, 96, 1.0, 0.5),       # drum & bass tempo felt as half time
+])
+def test_choose_rate(bpm, lo, hi, expect_rate, expect_mult):
+    rate, mult = choose_rate(bpm, lo, hi)
+    assert mult == expect_mult
+    assert rate == pytest.approx(expect_rate, rel=0.01)
+
+
+@pytest.mark.parametrize("name", list(genres.GENRES))
+def test_every_genre_renders(song, song_analysis, name):
+    g = genres.GENRES[name]
+    res = transform(song, SR, TransformOptions(genre=g))
+    out = res.audio
+    assert out.shape[0] == 2 and np.isfinite(out).all()
+    assert np.abs(out).max() <= 1.0
+    assert np.sqrt(np.mean(out ** 2)) > 0.05  # not silent
+    lo, hi = g.bpm_range
+    assert lo * 0.97 <= res.final.bpm <= hi * 1.03 or abs(np.log(res.rate)) >= np.log(1.34)
+    assert out.shape[1] / SR == pytest.approx(song.shape[1] / SR / res.rate, rel=0.03)
+
+
+def test_manual_tempo_pitch_instruments_and_fx(song):
+    res = transform(song, SR, TransformOptions(
+        tempo=0.8, semitones=-2, add=[parse_layer("banjo"), parse_layer("kick:X...X...X...X...")],
+        effects=["reverb", "echo"],
+    ))
+    assert res.final.key == "F major"
+    assert res.audio.shape[1] / SR == pytest.approx(song.shape[1] / SR / 0.8, rel=0.03)
+
+
+def test_target_bpm(song):
+    res = transform(song, SR, TransformOptions(bpm=120))
+    assert res.final.bpm == pytest.approx(120, rel=0.01)
+
+
+def test_parse_layer_errors():
+    with pytest.raises(SystemExit):
+        parse_layer("kazoo")
+    layer = parse_layer("bass:x.x.x.x.x.x.x.x.:R8")
+    assert layer.notes == "R8" and len(layer.pattern) == 16
+
+
+def test_genre_aliases():
+    assert genres.get("Hip-Hop").name == "hiphop"
+    assert genres.get("dance").name == "edm"
+    with pytest.raises(KeyError):
+        genres.get("polka-metal")

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-dj"
+version = "0.1.0"
+description = "Re-style songs into other genres, change tempo and key, and layer in new instruments"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy",
+  "scipy",
+  "librosa>=0.10",
+  "soundfile",
+  "flask",
+  "requests",
+  "pydantic>=2",
+  "anthropic",
+]
+
+[project.optional-dependencies]
+local-ai = ["torch", "transformers>=4.40"]
+dev = ["pytest"]
+
+[project.scripts]
+djai = "djai.cli:main"
+
+[tool.setuptools]
+packages = ["djai"]
+
+[tool.setuptools.package-data]
+djai = ["static/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::UserWarning"]
