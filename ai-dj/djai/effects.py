@@ -27,22 +27,39 @@ def _has_rubberband() -> bool:
 
 # ---------------------------------------------------------------- tempo & pitch
 
-def stretch_and_shift(y: np.ndarray, sr: int, rate: float = 1.0, semitones: float = 0.0) -> np.ndarray:
+def _rubberband(y: np.ndarray, sr: int, rate: float, semitones: float, formant: str, transients: str) -> np.ndarray:
+    with tempfile.TemporaryDirectory() as tmp:
+        src, dst = os.path.join(tmp, "in.wav"), os.path.join(tmp, "out.wav")
+        sf.write(src, y.T, sr, subtype="FLOAT")
+        filt = (f"rubberband=tempo={rate:.6f}:pitch={2 ** (semitones / 12):.6f}"
+                f":transients={transients}:formant={formant}:pitchq=quality")
+        run_ffmpeg(["-y", "-loglevel", "error", "-i", src, "-af", filt, dst])
+        out, _ = sf.read(dst, dtype="float32", always_2d=True)
+        return as_stereo(out.T)
+
+
+def stretch_and_shift(y: np.ndarray, sr: int, rate: float = 1.0, semitones: float = 0.0,
+                      formant: float | None = None, smooth: bool = False) -> np.ndarray:
     """Change tempo by `rate` (1.1 = 10% faster) and pitch by `semitones`, independently.
 
-    Uses Rubber Band through ffmpeg when available (much cleaner on drums), otherwise
-    librosa's phase vocoder.
+    formant: where the voice's resonances (its "size") move, in semitones. None moves them
+    with the pitch (instruments; chipmunk voices); 0 keeps them put (natural-sounding voice
+    pitch change); anything else sets them independently (gender/age changes).
+    smooth: use soft transients (better for vocals than the drum-friendly default).
+
+    Uses Rubber Band through ffmpeg when available (much cleaner), otherwise librosa.
     """
-    if abs(rate - 1.0) < 1e-4 and abs(semitones) < 1e-4:
+    if abs(rate - 1.0) < 1e-4 and abs(semitones) < 1e-4 and not formant:
         return y
+    transients = "smooth" if smooth else "crisp"
     if _has_rubberband():
-        with tempfile.TemporaryDirectory() as tmp:
-            src, dst = os.path.join(tmp, "in.wav"), os.path.join(tmp, "out.wav")
-            sf.write(src, y.T, sr, subtype="FLOAT")
-            filt = f"rubberband=tempo={rate:.6f}:pitch={2 ** (semitones / 12):.6f}:transients=crisp:pitchq=quality"
-            run_ffmpeg(["-y", "-loglevel", "error", "-i", src, "-af", filt, dst])
-            out, _ = sf.read(dst, dtype="float32", always_2d=True)
-            return as_stereo(out.T)
+        if formant is None or abs(formant - semitones) < 1e-4:
+            return _rubberband(y, sr, rate, semitones, "shifted", transients)
+        if abs(formant) < 1e-4:
+            return _rubberband(y, sr, rate, semitones, "preserved", transients)
+        # move everything by the formant amount, then the pitch alone by the rest
+        y = _rubberband(y, sr, rate, formant, "shifted", transients)
+        return _rubberband(y, sr, 1.0, semitones - formant, "preserved", transients)
     chans = []
     for ch in y:
         if abs(semitones) > 1e-4:
@@ -51,6 +68,13 @@ def stretch_and_shift(y: np.ndarray, sr: int, rate: float = 1.0, semitones: floa
             ch = librosa.effects.time_stretch(ch, rate=rate)
         chans.append(ch)
     return np.stack(chans).astype(np.float32)
+
+
+def varispeed(y: np.ndarray, sr: int, speed: float) -> np.ndarray:
+    """Tape/turntable speed: tempo and pitch change together (slowed + reverb, sped up, nightcore)."""
+    if abs(speed - 1.0) < 1e-4:
+        return y
+    return np.stack([librosa.resample(ch, orig_sr=sr * speed, target_sr=sr, res_type="soxr_hq") for ch in y]).astype(np.float32)
 
 
 def split_harmonic_percussive(y: np.ndarray, margin: float = 2.0) -> tuple[np.ndarray, np.ndarray]:
@@ -280,3 +304,143 @@ def pan(y_mono: np.ndarray, position: float) -> np.ndarray:
     """Equal-power pan a mono signal: -1 = left, 0 = centre, 1 = right."""
     angle = (position + 1) * np.pi / 4
     return np.stack([np.cos(angle) * y_mono, np.sin(angle) * y_mono]).astype(np.float32)
+
+
+# ---------------------------------------------------------------- modulation & DJ effects
+
+def _mod_delay(y: np.ndarray, sr: int, base: float, depth: float, rate: float, phase: float = 0.0) -> np.ndarray:
+    """Read y through a delay that wobbles: base +/- depth seconds at `rate` Hz."""
+    n = y.shape[-1]
+    idx = np.arange(n, dtype=np.float64)
+    d = (base + depth * np.sin(2 * np.pi * rate * idx / sr + phase)) * sr
+    return np.interp(idx - d, idx, y, left=0.0).astype(np.float32)
+
+
+def chorus(y: np.ndarray, sr: int, mix: float = 0.5) -> np.ndarray:
+    wet = np.stack([
+        _mod_delay(y[0], sr, 0.022, 0.004, 0.8) + _mod_delay(y[0], sr, 0.028, 0.003, 0.55, 1.0),
+        _mod_delay(y[1], sr, 0.025, 0.004, 0.7, 2.0) + _mod_delay(y[1], sr, 0.019, 0.003, 0.6, 3.0),
+    ]) / 2
+    return ((1 - mix * 0.5) * y + mix * wet).astype(np.float32)
+
+
+def flanger(y: np.ndarray, sr: int, mix: float = 0.5, rate: float = 0.25) -> np.ndarray:
+    wet = np.stack([_mod_delay(y[c], sr, 0.003, 0.0025, rate, c * 0.5) for c in range(2)])
+    return ((y + mix * wet) / (1 + mix * 0.5)).astype(np.float32)
+
+
+def phaser(y: np.ndarray, sr: int, mix: float = 0.6, rate: float = 0.3) -> np.ndarray:
+    """Sweeping notches (a spectral phaser: moving notches at non-harmonic spacing)."""
+    n_fft, hop = 2048, 512
+    out = []
+    for c in range(2):
+        X = librosa.stft(y[c], n_fft=n_fft, hop_length=hop)
+        freqs = librosa.fft_frequencies(sr=sr, n_fft=n_fft)[:, None]
+        t = np.arange(X.shape[1]) * hop / sr
+        base = 300 * (8 ** (0.5 + 0.5 * np.sin(2 * np.pi * rate * t + c * 0.8)))[None, :]
+        gain = np.ones_like(np.abs(X))
+        for k in (1.0, 2.3, 4.2, 7.1):
+            fk = base * k
+            gain *= 1 - mix * np.exp(-(((freqs - fk) / (0.18 * fk)) ** 2))
+        out.append(librosa.istft(X * gain, hop_length=hop, length=y.shape[1]))
+    return np.stack(out).astype(np.float32)
+
+
+def tremolo(y: np.ndarray, sr: int, rate: float, depth: float = 0.6) -> np.ndarray:
+    t = np.arange(y.shape[1]) / sr
+    return (y * (1 - depth * (0.5 - 0.5 * np.cos(2 * np.pi * rate * t)))).astype(np.float32)
+
+
+def gate(y: np.ndarray, sr: int, step_times: np.ndarray, pattern: str = "x.xx.x.xx.xxx.x.", depth: float = 0.9) -> np.ndarray:
+    """Trance gate: chop the sound on/off in a 16th-note pattern locked to the beat grid."""
+    env = np.full(y.shape[1], 1 - depth, dtype=np.float32)
+    for i in range(len(step_times) - 1):
+        if pattern[i % len(pattern)] == "x":
+            a, b = int(step_times[i] * sr), int(step_times[i + 1] * sr)
+            if a >= len(env):
+                break
+            b = min(b, len(env))
+            k = b - a
+            if k > 8:
+                ramp = min(k // 4, int(0.004 * sr))
+                seg = np.ones(k, dtype=np.float32)
+                seg[:ramp] = np.linspace(0, 1, ramp)
+                seg[-ramp:] = np.linspace(1, 0, ramp)
+                env[a:b] = np.maximum(env[a:b], (1 - depth) + depth * seg)
+    return y * env
+
+
+def autopan(y: np.ndarray, sr: int, rate: float, depth: float = 0.8) -> np.ndarray:
+    t = np.arange(y.shape[1]) / sr
+    p = depth * np.sin(2 * np.pi * rate * t)
+    mid = y.mean(axis=0)
+    angle = (p + 1) * np.pi / 4
+    side = (y[0] - y[1]) / 2
+    return np.stack([np.cos(angle) * mid * 1.41 + side, np.sin(angle) * mid * 1.41 - side]).astype(np.float32)
+
+
+def eight_d(y: np.ndarray, sr: int, period: float = 8.0) -> np.ndarray:
+    """'8D audio': the music circles your head (pan + far-ear darkening + small delay). Use headphones."""
+    n = y.shape[1]
+    t = np.arange(n) / sr
+    az = 2 * np.pi * t / period
+    mid = y.mean(axis=0)
+    dark = lowpass(mid[None, :], sr, 2500, order=2)[0]
+    left_gain = 0.5 + 0.5 * np.sin(az)
+    right_gain = 1 - left_gain
+    itd = 0.0006 * sr * np.cos(az)  # interaural time difference
+    idx = np.arange(n, dtype=np.float64)
+    l = left_gain * mid + (1 - left_gain) * 0.6 * dark
+    r = right_gain * np.interp(idx - itd, idx, mid) + (1 - right_gain) * 0.6 * np.interp(idx - itd, idx, dark)
+    out = np.stack([l, r]).astype(np.float32)
+    return reverb(out, sr, size=2.0, mix=0.18)
+
+
+def tape_stop(y: np.ndarray, sr: int, seconds: float = 1.5) -> np.ndarray:
+    """The end of the track slows to a halt like a turntable being switched off."""
+    n = y.shape[1]
+    k = min(n, int(seconds * sr))
+    if k < 10:
+        return y
+    start = n - k
+    speed = np.linspace(1, 0, k) ** 1.5
+    pos = start + np.cumsum(speed)
+    idx = np.arange(n, dtype=np.float64)
+    out = y.copy()
+    env = np.sqrt(speed)  # a stopping platter also fades out (no stuck DC at the end)
+    for c in range(2):
+        out[c, start:] = np.interp(pos, idx, y[c]) * env
+    return out
+
+
+def stutter(y: np.ndarray, sr: int, bars: list[np.ndarray], every: int = 8) -> np.ndarray:
+    """Beat-repeat glitch: the last beat of every Nth bar is replaced by rapid repeats of its first 16th."""
+    out = y.copy()
+    for i, bar in enumerate(bars):
+        if (i + 1) % every:
+            continue
+        b0, b1 = bar[3], bar[4]
+        a, e = int(b0 * sr), int(b1 * sr)
+        if e > y.shape[1] or e - a < 64:
+            continue
+        chunk = y[:, a : a + (e - a) // 4].copy()
+        reps = int(np.ceil((e - a) / chunk.shape[1]))
+        tiled = np.tile(chunk, reps)[:, : e - a]
+        fade = np.ones(chunk.shape[1])
+        f = min(64, chunk.shape[1] // 4)
+        fade[-f:] = np.linspace(1, 0, f)
+        tiled *= np.tile(fade, reps)[: e - a]
+        out[:, a:e] = tiled
+    return out
+
+
+def reverse(y: np.ndarray) -> np.ndarray:
+    return y[:, ::-1].copy()
+
+
+def cut_filters(y: np.ndarray, sr: int, low_cut: float = 0.0, high_cut: float = 0.0) -> np.ndarray:
+    if low_cut and low_cut > 20:
+        y = highpass(y, sr, low_cut, order=2)
+    if high_cut and high_cut < sr / 2 - 200:
+        y = lowpass(y, sr, high_cut, order=2)
+    return y

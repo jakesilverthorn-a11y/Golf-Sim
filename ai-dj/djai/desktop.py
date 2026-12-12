@@ -55,14 +55,16 @@ class Api:
         if not dest:
             return None
         dest = dest[0] if isinstance(dest, (list, tuple)) else dest
-        if os.path.splitext(dest)[1].lower() in (".wav", ".flac"):
+        src_ext = os.path.splitext(src)[1].lower()
+        dest_ext = os.path.splitext(dest)[1].lower()
+        if dest_ext not in (".mp3", ".wav", ".flac"):
+            dest, dest_ext = dest + src_ext, src_ext
+        if dest_ext == src_ext:
+            shutil.copyfile(src, dest)
+        else:  # e.g. rendered as WAV, saved as MP3
             from .audio import load, save
 
             save(dest, load(src))
-        else:
-            if not dest.lower().endswith(".mp3"):
-                dest += ".mp3"
-            shutil.copyfile(src, dest)
         settings.save({"output_dir": os.path.dirname(dest)})
         return dest
 
@@ -110,7 +112,13 @@ def self_test() -> int:
     src = os.path.join(tmp, "in.mp3")
     save(src, np.stack([tone, tone]).astype(np.float32))
     y = load(src)
+    from .voice import VoiceOptions
+
     res = transform(y, SR, TransformOptions(genre=GENRES["country"], tempo=1.1))
+    # the voice changer (pitch tracking), stem splitter, remix types and effects
+    extra = transform(y, SR, TransformOptions(genre=GENRES["trap"], mode="nightcore", effects=["phaser=0.5"],
+                                              voice=VoiceOptions(preset="robot", autotune=0.8, harmony="third")))
+    assert np.isfinite(extra.audio).all()
     out = os.path.join(tmp, "out.mp3")
     save(out, res.audio, res.sr)
     print(f"ffmpeg: {ffmpeg_exe()}")

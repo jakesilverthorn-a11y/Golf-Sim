@@ -9,36 +9,31 @@ import sys
 import time
 
 from . import genres as genre_lib
-from .instruments import DRUMS, VOICES, Layer
-
-# What `--add <instrument>` plays when no pattern is given.
-DEFAULT_PARTS = {
-    "kick": ("X...X...X...X...", "R", 2), "kick808": ("X.........X.....", "R", 1), "snare": ("....X.......X...", "R", 2),
-    "clap": ("....X.......X...", "R", 2), "rim": ("....x.......x...", "R", 2), "hat": ("x.x.x.x.x.x.x.x.", "R", 2),
-    "openhat": ("..x...x...x...x.", "R", 2), "shaker": ("xxxxxxxxxxxxxxxx", "R", 2), "tambourine": ("x.x.x.x.x.x.x.x.", "R", 2),
-    "crash": ("X" + "." * 63, "R", 2), "bass": ("x.x.x.x.x.x.x.x.", "R", 1), "sub": ("x.......x.......", "R", 1),
-    "upright": ("x.......x.......", "R5", 1), "pluck": ("x..x..x...x..x..", "A", 3), "banjo": ("x.xx.xx.x.xx.xx.", "A", 3),
-    "strum": ("x...x.x.x...x.x.", "C", 3), "supersaw": ("x.....x.....x...", "C", 4), "pad": ("x...............", "C", 3),
-    "piano": ("x.......x.......", "C", 3), "rhodes": ("x.......x.......", "C", 3), "organ": ("..x...x...x...x.", "C", 4),
-    "power": ("x.x.x.x.x.x.x.x.", "R", 2), "lead": ("xxxxxxxxxxxxxxxx", "A", 4),
-}
-DEFAULT_LENGTH = {"pad": 16, "rhodes": 8, "piano": 8, "sub": 7, "upright": 6, "strum": 3}
+from .instruments import VOICES, Layer, default_layer
 
 
 def parse_layer(spec: str) -> Layer:
-    """'banjo', 'kick:X...X...X...X...', or 'bass:x.x.x.x.x.x.x.x.:R8' (sound[:pattern[:notes]])."""
+    """'banjo', 'kick:X...X...X...X...', or 'bass:x.x.x.x.x.x.x.x.:R8' (sound[:pattern[:notes[:octave]]])."""
     parts = spec.split(":")
     sound = parts[0].strip().lower()
     if sound not in VOICES:
         raise SystemExit(f"unknown instrument '{sound}'. Choose from: {', '.join(sorted(VOICES))}")
-    pattern, notes, octave = DEFAULT_PARTS[sound]
-    if len(parts) > 1 and parts[1]:
-        pattern = parts[1]
-    if len(parts) > 2 and parts[2]:
-        notes = parts[2]
-    gain = -6.0 if sound in DRUMS else -12.0
-    return Layer(sound, pattern, notes=notes, octave=octave, gain_db=gain, length=DEFAULT_LENGTH.get(sound, 1.0),
-                 follow_energy=False, name=f"added {sound}")
+    get = lambda i: parts[i] if len(parts) > i and parts[i] else None  # noqa: E731
+    try:
+        return default_layer(sound, pattern=get(1), notes=get(2), octave=int(get(3)) if get(3) else None)
+    except ValueError as e:
+        raise SystemExit(str(e))
+
+
+def _pairs(items: list[str], what: str) -> dict[str, float]:
+    out = {}
+    for item in items:
+        k, _, v = item.partition("=")
+        try:
+            out[k.strip().lower()] = float(v)
+        except ValueError:
+            raise SystemExit(f"--{what} expects name=number, got '{item}'")
+    return out
 
 
 def _resolve_genre(args):
@@ -70,15 +65,36 @@ def cmd_transform(args) -> None:
     out = args.output
     if not out:
         stem, _ = os.path.splitext(args.song)
-        tag = genre.name if genre else "remix"
+        tag = genre.name if genre else (args.mode if args.mode != "none" else "remix")
         out = f"{stem}_{tag}.wav"
 
     t0 = time.time()
     y = load(args.song)
+    voice = None
+    if any(v not in (None, False) for v in (args.voice, args.voice_pitch, args.formant, args.autotune, args.harmony,
+                                            args.vocals, args.voice_reverb, args.voice_echo, args.voice_colour)) or args.double:
+        from .voice import VoiceOptions
+
+        voice = VoiceOptions(
+            preset=args.voice or "natural", level=1.0 if args.vocals is None else args.vocals,
+            pitch=args.voice_pitch, formant=args.formant, autotune=args.autotune or 0.0,
+            harmony=args.harmony or "none", harmony_level=args.harmony_level, double=args.double,
+            reverb=args.voice_reverb or 0.0, echo=args.voice_echo or 0.0, colour=args.voice_colour or "none",
+        )
+    mashup = load(args.mashup) if args.mashup else None
+    eq = tuple(float(v) for v in args.eq.split(",")) if args.eq else (0.0, 0.0, 0.0)
+    if len(eq) != 3:
+        raise SystemExit("--eq expects low,mid,high in dB, e.g. 3,0,-2")
     opts = TransformOptions(
-        genre=genre, bpm=args.bpm, tempo=args.tempo, semitones=args.pitch,
+        genre=genre, mode=args.mode, bpm=args.bpm, tempo=args.tempo, semitones=args.pitch, varispeed=args.varispeed,
+        drums_from=args.drums_from, instruments_from=args.instruments_from, intensity=args.intensity,
+        swing=args.swing, builds=args.builds, voice=voice, stems=_pairs(args.stem, "stem"), separation=args.separation,
         add=[parse_layer(s) for s in args.add], remove_drums=args.no_drums,
+        mashup=mashup, mashup_part=args.mashup_part, mashup_level=args.mashup_level,
         effects=[e.strip() for e in args.fx.split(",") if e.strip()] if args.fx else [],
+        eq=eq, low_cut=args.low_cut, high_cut=args.high_cut, width=args.width, loudness=args.loudness,
+        fade_in=args.fade_in, fade_out=args.fade_out, intro_bars=args.intro_bars, outro_bars=args.outro_bars,
+        stutter=args.stutter, tape_stop=args.tape_stop, reverse=args.reverse,
         ai_backend=args.ai, ai_mix=args.ai_mix, ai_prompt=args.ai_prompt, start=args.start, end=args.end,
     )
     result = transform(y, opts=opts, progress=lambda m: print(f"  {m}", file=sys.stderr))
@@ -95,13 +111,26 @@ def cmd_analyze(args) -> None:
 
 
 def cmd_genres(args) -> None:
-    for g in genre_lib.GENRES.values():
-        lo, hi = g.bpm_range
-        print(f"{g.name:10s} {lo:.0f}-{hi:.0f} BPM  {g.description}")
-    print("\ninstruments for --add:", ", ".join(sorted(VOICES)))
-    from .pipeline import EXTRA_EFFECTS
+    from .instruments import CATEGORIES
+    from .pipeline import EFFECTS, MODES
+    from .voice import COLOURS, HARMONIES, PRESETS
 
-    print("effects for --fx:", ", ".join(EXTRA_EFFECTS))
+    for cat, items in genre_lib.by_category().items():
+        print(f"\n== {cat}")
+        for g in items:
+            lo, hi = g.bpm_range
+            print(f"  {g.name:13s} {lo:3.0f}-{hi:3.0f} BPM  {g.description}")
+    print("\n== Remix types (--mode)")
+    for name, m in MODES.items():
+        print(f"  {name:16s} {m.description}")
+    print("\n== Voices (--voice)")
+    print("  " + ", ".join(PRESETS))
+    print(f"  harmonies: {', '.join(HARMONIES)}; colours: {', '.join(COLOURS)}")
+    print("\n== Instruments (--add)")
+    for cat, items in CATEGORIES.items():
+        print(f"  {cat}: {', '.join(items)}")
+    print("\n== Effects (--fx name or name=amount 0..1)")
+    print("  " + ", ".join(EFFECTS))
 
 
 def cmd_serve(args) -> None:
@@ -137,7 +166,54 @@ def main(argv=None) -> None:
     t.add_argument("--add", action="append", default=[], metavar="INSTRUMENT[:PATTERN[:NOTES]]",
                    help="layer in an instrument, e.g. --add banjo --add kick:X...X...X...X...")
     t.add_argument("--no-drums", action="store_true", help="strip the song's own drums")
-    t.add_argument("--fx", help="comma-separated effects, e.g. reverb,echo,lofi")
+    from .pipeline import MODES
+    from .voice import COLOURS, HARMONIES, PRESETS
+
+    r = t.add_argument_group("remix type")
+    r.add_argument("-m", "--mode", default="none", choices=list(MODES), help="slowed_reverb, nightcore, instrumental, 8d ...")
+    r.add_argument("--varispeed", type=float, default=0.0, help="speed AND pitch together in semitones, like a turntable")
+    r.add_argument("--drums-from", help="genre mash-up: take the drums from this genre (e.g. -g country --drums-from trap)")
+    r.add_argument("--instruments-from", help="genre mash-up: take the instruments from this genre")
+    r.add_argument("--intensity", type=float, default=1.0, help="how strongly to apply the genre: 0..1.5 (default 1)")
+    r.add_argument("--swing", type=float, help="override swing, 0..0.5")
+    r.add_argument("--builds", action=argparse.BooleanOptionalAction, default=None, help="snare rolls + risers before drops")
+    r.add_argument("--intro-bars", type=int, default=0, help="add a DJ drum intro of N bars")
+    r.add_argument("--outro-bars", type=int, default=0, help="add a DJ drum outro of N bars")
+    r.add_argument("--stutter", type=int, default=0, metavar="N", help="beat-repeat glitch every N bars")
+    r.add_argument("--tape-stop", action="store_true", help="end with a turntable power-down")
+    r.add_argument("--reverse", action="store_true", help="play it backwards")
+
+    v = t.add_argument_group("voice")
+    v.add_argument("--voice", choices=list(PRESETS), help="voice changer preset")
+    v.add_argument("--voice-pitch", type=float, help="shift the singer's pitch by N semitones")
+    v.add_argument("--formant", type=float, help="shift the voice's character (formants): - deeper/bigger, + smaller/brighter")
+    v.add_argument("--autotune", type=float, help="0..1 pitch correction to the song's key (1 = hard robotic)")
+    v.add_argument("--harmony", choices=list(HARMONIES), help="add harmony voices")
+    v.add_argument("--harmony-level", type=float, default=0.5)
+    v.add_argument("--double", action="store_true", help="double-track the vocal")
+    v.add_argument("--voice-reverb", type=float, help="0..1")
+    v.add_argument("--voice-echo", type=float, help="0..1")
+    v.add_argument("--voice-colour", choices=list(COLOURS))
+    v.add_argument("--vocals", type=float, help="vocal level: 0 = karaoke, 1 = as is, 1.5 = louder")
+
+    st = t.add_argument_group("stems & mash-up")
+    st.add_argument("--stem", action="append", default=[], metavar="NAME=GAIN",
+                    help="level of the song's own vocals/drums/bass/other, e.g. --stem drums=0 --stem bass=1.5")
+    st.add_argument("--separation", default="auto", choices=["auto", "fast", "demucs"],
+                    help="stem splitter: fast (built in) or demucs (better, pip install demucs)")
+    st.add_argument("--mashup", metavar="SONG", help="mash up with a second song (matched to tempo and key)")
+    st.add_argument("--mashup-part", default="vocals", choices=["vocals", "instrumental", "drums", "full"])
+    st.add_argument("--mashup-level", type=float, default=1.0)
+
+    mx = t.add_argument_group("effects & mix")
+    mx.add_argument("--fx", help="comma-separated effects with optional amount 0..1: reverb=0.4,echo,phaser")
+    mx.add_argument("--eq", help="low,mid,high in dB, e.g. 3,0,-2")
+    mx.add_argument("--low-cut", type=float, default=0.0, help="Hz")
+    mx.add_argument("--high-cut", type=float, default=0.0, help="Hz")
+    mx.add_argument("--width", type=float, default=1.0, help="stereo width: 0 mono, 1 normal, 2 very wide")
+    mx.add_argument("--loudness", type=float, default=-14.0, help="master loudness (RMS dB), e.g. -10 louder")
+    mx.add_argument("--fade-in", type=float, default=0.01, help="seconds")
+    mx.add_argument("--fade-out", type=float, default=0.5, help="seconds")
     t.add_argument("--ai", choices=["replicate", "local"], help="also run generative AI (MusicGen) re-styling")
     t.add_argument("--ai-mix", type=float, default=1.0, help="AI vs engine blend, 0..1 (default 1 = all AI)")
     t.add_argument("--ai-prompt", help="override the text prompt sent to MusicGen")

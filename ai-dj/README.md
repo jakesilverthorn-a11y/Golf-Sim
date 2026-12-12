@@ -1,8 +1,28 @@
 # AI DJ
 
-Take any song and change it: make it **country**, **EDM**, **lo-fi**, **trap** and more,
-speed it up or slow it down, change its key, and layer in new instruments that follow the
-song's beat and chords.
+Take any song and change it: make it one of **43 genres** (or mash two together, like
+country instruments over trap drums), pick a **remix type** (slowed + reverb, nightcore,
+vaporwave, 8D, karaoke, extended DJ mix...), **change the singer's voice**, speed it up or
+slow it down, change its key, rebalance the song's own vocals/drums/bass, mash it up with a
+second song, and layer in new instruments that follow the song's beat and chords.
+
+## What you can change
+
+| | Options |
+|---|---|
+| **Genre** (43) | Electronic: EDM, house, synthwave, techno, tech house, trance, dubstep, drum & bass, future bass, UK garage, hardstyle, Jersey club, chiptune. Hip-hop & R&B: boom bap, trap, phonk, drill, R&B. Latin & global: reggae, reggaeton, moombahton, afrobeats, amapiano, dancehall, bossa nova, salsa, Celtic. Band & acoustic: country, rock, disco, bluegrass, metal, punk, funk, soul, gospel, blues, jazz, unplugged, piano ballad, orchestral. Chill: lo-fi, ambient. Or describe any style and Claude designs it. |
+| **Genre mash-up** | drums from one genre, instruments from another; genre intensity 0-150%; swing; build-ups before drops |
+| **Remix type** (18) | slowed, slowed + reverb, sped up, nightcore, vaporwave, chopped & screwed, 8D audio, instrumental/karaoke, a cappella, drumless, no bass, extended DJ mix, glitch/stutter, tape-stop ending, reversed, old radio, underwater |
+| **Voice** (21 presets) | deeper, higher, masculine, feminine, child, chipmunk, giant, demon, robot, hard auto-tune, pop polish, alien, vocoder, whisper, choir, angelic, telephone, old radio, megaphone, stadium. Plus separate controls for pitch, character (formants), auto-tune amount, harmonies (third, fifth, octaves, choir), double-tracking, voice reverb/echo, tone colour, vocal level |
+| **The song's own parts** | levels for vocals, drums, bass and everything else (built-in splitter, or Demucs if installed) |
+| **Mash-up** | add a second song's vocals, instrumental, drums or the whole thing, auto-matched to tempo, key and downbeat |
+| **Instruments** (46) | drums & percussion, 808s, basses (reese, wobble, log drum...), guitars, banjo, sitar, fiddle, strings, keys, accordion, synths, chiptune, choir, brass, flute, marimba, vibes, steel pan, bells, risers and impacts. In the app every part is a step grid you can edit |
+| **Effects** (23, each with an amount) | reverb, echo, chorus, flanger, phaser, tremolo, trance gate, auto-pan, 8D, lo-fi, telephone, underwater, bass boost, bright, warm, distortion, bitcrusher, stereo wide, mono, sidechain pump, filter sweep, stutter, tape stop |
+| **Mix & output** | 3-band EQ, low/high cut, stereo width, loudness, fades, DJ intro/outro bars, start/end, MP3/WAV/FLAC |
+| **AI** | the AI producer turns "sad slowed country version with a deep voice" into all of the above; Claude designs new genres; MusicGen re-performs the song |
+
+In the app you can also save your own presets, hit **Surprise me** for a random
+combination, and click **Use these settings** on any result to go back to it.
 
 ## How it works
 
@@ -11,23 +31,26 @@ song's beat and chords.
 2. **Re-time.** Each genre has a natural tempo range (EDM 124-130, country 88-118...). The
    song is time-stretched into that range without changing its pitch. A 64 BPM ballad is
    treated as 128 "double time" instead of being sped up 2x.
-3. **Make room.** The song's own drums are separated out and turned down, and its low end
-   is cleared for the new bass.
+3. **Split.** The song is separated into vocals, drums, bass and other instruments, so each
+   can be turned up, down or off, and the vocals can be re-voiced on their own.
 4. **Play along.** New parts (drums, bass, banjo, supersaws, organ skanks, 808s...) are
    synthesised and sequenced on the song's beat grid, playing the song's own chords.
-5. **Colour.** Genre effects: sidechain pumping for EDM, vinyl crackle for lo-fi, slap-back
-   room for country, dub echo for reggae, then mastering.
+5. **Re-voice.** The vocals can be pitch-shifted with or without their formants, auto-tuned
+   to the song's key, harmonised in key, vocoded against the chords, and more.
+6. **Colour.** Genre effects: sidechain pumping for EDM, vinyl crackle for lo-fi, slap-back
+   room for country, dub echo for reggae, then your effects, mix settings and mastering.
 
 Three kinds of AI are involved:
 
 | Feature | What it does | Needs |
 |---|---|---|
 | Music analysis | beat, key and chord detection | nothing (runs locally) |
+| AI producer (app) | Claude turns a plain-language request into every setting | Anthropic API key |
 | `--style "..."` | Claude designs a new genre preset from your description ("sea shanty", "bossa nova") | Anthropic API key |
 | `--ai replicate` / `--ai local` | Meta's MusicGen-Melody writes brand-new music in the style, following the song's melody | Replicate token, or torch + a GPU |
 
-Without any keys, the 10 built-in genres plus every tempo, key, instrument and effect
-control work offline.
+Without any keys, all built-in genres, remix types, voices, instruments and effects work
+offline.
 
 ## Desktop app
 
@@ -70,8 +93,9 @@ pip install -e ".[local-ai]"  # optional: run MusicGen on your own GPU
 djai serve        # then open http://127.0.0.1:5000
 ```
 
-Drop in a song, pick a genre (or type a style), set speed and key, toggle instruments and
-effects, and press Transform. Results stack up so you can compare and download them.
+Drop in a song, then either tell the AI producer what you want or set things yourself:
+genre, remix type, voice, the song's own parts, instrument parts, effects, mix. Press
+Transform. Results stack up so you can compare and download them.
 
 ### Command line
 
@@ -85,8 +109,19 @@ djai transform song.mp3 --tempo 1.15               # 15% faster, same pitch
 djai transform song.mp3 --bpm 128 --pitch -2       # exact tempo, down a whole step
 djai transform song.mp3 --add banjo --add tambourine
 djai transform song.mp3 --add "kick:X...X...X...X..." --add "bass:x.x.x.x.x.x.x.x.:R8"
-djai transform song.mp3 --fx nightcore
-djai transform song.mp3 -g lofi --fx reverb,echo --start 30 --end 90
+djai transform song.mp3 -g lofi --fx reverb=0.4,echo --start 30 --end 90
+
+# remix types, voices, mash-ups
+djai transform song.mp3 --mode slowed_reverb
+djai transform song.mp3 --mode nightcore --voice chipmunk
+djai transform song.mp3 --mode instrumental                       # karaoke
+djai transform song.mp3 -g country --drums-from trap              # country trap
+djai transform song.mp3 -g edm --builds --intro-bars 16 --outro-bars 16
+djai transform song.mp3 --voice deeper --autotune 0.6 --harmony third
+djai transform song.mp3 --voice-pitch -4 --formant -2 --double --voice-reverb 0.3
+djai transform song.mp3 --stem drums=0 --stem bass=1.4 --separation demucs
+djai transform song.mp3 -g house --mashup other.mp3 --mashup-part vocals
+djai transform song.mp3 --varispeed -3 --fx phaser=0.5,8d --eq 3,0,-2 --width 1.4
 
 # AI style designer (Claude)
 export ANTHROPIC_API_KEY=...   # or: ant auth login
@@ -114,6 +149,13 @@ effects and feed them back with `--preset`.
 - The built-in genres re-style a song by re-arranging around it: vocals and melody stay,
   drums and groove change, new instruments are added. For a full re-performance (real
   fiddles and pedal steel), use the MusicGen pass.
+- The voice changer transforms the singer's own voice (pitch, character, tuning,
+  harmonies, effects). It does not imitate other real singers.
+- The built-in stem splitter is fast and needs nothing extra but lets some bleed through
+  (a karaoke version keeps a faint ghost of the vocal). `pip install demucs` gives
+  studio-grade separation; choose it with `--separation demucs` or in the app.
+- Remix types that change speed and pitch together move in whole semitones so the new
+  instruments stay in tune.
 - MusicGen writes up to ~30 s at a time; longer songs are generated in bar-aligned chunks
   and crossfaded, so there can be small changes in feel at chunk boundaries. It does not
   sing lyrics.
@@ -125,10 +167,13 @@ effects and feed them back with `--preset`.
 | File | Role |
 |---|---|
 | `djai/analysis.py` | tempo, beats, downbeats, key, per-bar chords |
-| `djai/effects.py` | time-stretch/pitch (Rubber Band), drum separation, EQ, reverb, delay, sidechain, lo-fi, mastering |
-| `djai/instruments.py` | synthesised instruments and the beat-locked step sequencer |
-| `djai/genres.py` | the 10 genre presets |
-| `djai/pipeline.py` | ties it together |
+| `djai/effects.py` | time-stretch/pitch/formants (Rubber Band), varispeed, EQ, reverb, delay, modulation and DJ effects, mastering |
+| `djai/stems.py` | vocals / drums / bass / other separation (built in, or Demucs) |
+| `djai/voice.py` | voice changer: pitch and formants, auto-tune, harmonies, vocoder, robot, whisper... |
+| `djai/instruments.py` | 46 synthesised instruments and the beat-locked step sequencer |
+| `djai/genres.py` | the 43 genre presets and genre mash-ups |
+| `djai/pipeline.py` | remix types, effects list, and the whole chain |
+| `djai/producer.py` | AI producer: plain words to settings (Claude) |
 | `djai/stylist.py` | Claude designs presets from text |
 | `djai/ai.py` | MusicGen-Melody via Replicate or locally |
 | `djai/web.py`, `djai/static/index.html` | the interface (browser and desktop) |

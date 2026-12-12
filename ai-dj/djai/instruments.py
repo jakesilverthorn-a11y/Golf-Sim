@@ -275,14 +275,309 @@ def lead(sr, freqs, dur):
     return (x * _env(n, sr, 0.003, 0.12, 0.4, 0.03) * 0.5).astype(np.float32)
 
 
+def hardkick(sr, freqs, dur):
+    """Distorted hardstyle / gabber kick with a long pitched tail."""
+    n = int(max(dur, 0.4) * sr)
+    t = np.arange(n) / sr
+    f = 50 + 200 * np.exp(-t * 18)
+    x = np.tanh(6 * np.sin(2 * np.pi * np.cumsum(f) / sr)) * np.exp(-t * 4.5)
+    return (_filt(x, sr, "lowpass", 2500) * 0.9).astype(np.float32)
+
+
+def cowbell(sr, freqs, dur):
+    n = int(0.25 * sr)
+    t = np.arange(n) / sr
+    x = np.sign(np.sin(2 * np.pi * 587 * t)) + np.sign(np.sin(2 * np.pi * 845 * t))
+    return (_filt(x, sr, "bandpass", (500, 3000)) * np.exp(-t * 14) * 0.35).astype(np.float32)
+
+
+def conga(sr, freqs, dur):
+    n = int(0.3 * sr)
+    t = np.arange(n) / sr
+    f = 200 + 60 * np.exp(-t * 40)
+    x = np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t * 14)
+    slap = _filt(_noise(n, 61), sr, "bandpass", (1000, 4000)) * np.exp(-t * 120) * 0.3
+    return (x + slap).astype(np.float32)
+
+
+def clave(sr, freqs, dur):
+    n = int(0.12 * sr)
+    t = np.arange(n) / sr
+    return (np.sin(2 * np.pi * 2500 * t) * np.exp(-t * 60) * 0.6).astype(np.float32)
+
+
+def snareroll(sr, freqs, dur):
+    """Tight snare for build-up rolls."""
+    n = int(0.12 * sr)
+    t = np.arange(n) / sr
+    return (_filt(_noise(n, 71), sr, "bandpass", (1200, 8000)) * np.exp(-t * 40)).astype(np.float32)
+
+
+def riser(sr, freqs, dur):
+    """White-noise sweep that builds tension up to a drop."""
+    n = int(dur * sr)
+    if n < 64:
+        return np.zeros(max(n, 1), dtype=np.float32)
+    x = _noise(n, 81)
+    out = np.zeros(n, dtype=np.float32)
+    blocks = 32
+    for b in range(blocks):
+        a, e = b * n // blocks, (b + 1) * n // blocks
+        f = 400 * (12000 / 400) ** (b / (blocks - 1))
+        out[a:e] = _filt(x[a:e], sr, "bandpass", (f * 0.6, f * 1.4))
+    return (out * np.linspace(0.05, 1, n) ** 2 * 0.6).astype(np.float32)
+
+
+def impact(sr, freqs, dur):
+    """Boom + crash that lands on a drop."""
+    n = int(2.5 * sr)
+    t = np.arange(n) / sr
+    boom = np.sin(2 * np.pi * np.cumsum(35 + 60 * np.exp(-t * 6)) / sr) * np.exp(-t * 1.8)
+    noise = _filt(_noise(n, 91), sr, "highpass", 3000) * np.exp(-t * 2.5) * 0.4
+    return (boom + noise).astype(np.float32)
+
+
+def logdrum(sr, freqs, dur):
+    """Amapiano log drum: a pitched, gliding, slightly distorted bass hit."""
+    f0 = freqs[0] if freqs else 55.0
+    while f0 > 90:
+        f0 /= 2
+    n = int(max(dur, 0.3) * sr)
+    t = np.arange(n) / sr
+    f = f0 * (1 + 0.5 * np.exp(-t * 25))
+    x = np.tanh(2.5 * np.sin(2 * np.pi * np.cumsum(f) / sr)) * np.exp(-t * 3.5)
+    return x.astype(np.float32)
+
+
+def reese(sr, freqs, dur):
+    """Drum & bass reese: two detuned saws beating against each other."""
+    f = freqs[0]
+    n = int(dur * sr)
+    x = _saw(f * 1.012, n, sr) + _saw(f * 0.988, n, sr, phase=1.3)
+    x = _filt(x, sr, "lowpass", 900)
+    return (np.tanh(1.5 * x) * _env(n, sr, 0.01, 0.2, 0.9, 0.04) * 0.6).astype(np.float32)
+
+
+def wobble(sr, freqs, dur):
+    """Dubstep wobble bass: a saw through a low-pass filter opened and closed by an LFO."""
+    f = freqs[0]
+    n = int(dur * sr)
+    x = np.tanh(2 * (_saw(f, n, sr) + 0.5 * _saw(f * 2.003, n, sr)))
+    block = 256
+    out = np.zeros(n, dtype=np.float32)
+    cycles = 2.0  # wobbles per note
+    for b in range(0, n, block):
+        lfo = 0.5 - 0.5 * np.cos(2 * np.pi * cycles * b / max(n, 1))
+        cutoff = 150 + 2400 * lfo
+        out[b : b + block] = _filt(x[b : b + block], sr, "lowpass", cutoff, order=2)
+    return (out * _env(n, sr, 0.005, 0.1, 1.0, 0.03) * 0.8).astype(np.float32)
+
+
+def chip(sr, freqs, dur):
+    """8-bit square wave (chiptune)."""
+    n = int(dur * sr)
+    t = np.arange(n) / sr
+    out = sum(np.sign(np.sin(2 * np.pi * f * t)) for f in freqs) / len(freqs)
+    out = np.round(out * 8) / 8  # 4-bit-ish steps
+    return (out * _env(n, sr, 0.001, 0.08, 0.7, 0.01) * 0.3).astype(np.float32)
+
+
+def strings(sr, freqs, dur):
+    """String section: many slightly detuned saws with vibrato and a slow bow attack."""
+    n = int(dur * sr)
+    t = np.arange(n) / sr
+    out = np.zeros(n)
+    rng = np.random.default_rng(13)
+    for f in freqs:
+        for _ in range(4):
+            vib = 1 + 0.004 * np.sin(2 * np.pi * rng.uniform(4.5, 6) * t + rng.uniform(0, 6))
+            ph = 2 * np.pi * np.cumsum(f * rng.uniform(0.997, 1.003) * vib) / sr
+            out += sum(np.sin(k * ph) / k for k in range(1, 9))
+    out = _filt(out.astype(np.float32), sr, "lowpass", 4500)
+    return (out * _env(n, sr, min(0.25, dur / 3), 0.1, 1.0, min(0.3, dur / 3)) / (4 * len(freqs)) ** 0.5 * 0.5).astype(np.float32)
+
+
+def brass(sr, freqs, dur):
+    """Brass stab: saws through a filter that opens on the attack."""
+    n = int(dur * sr)
+    out = np.zeros(n, dtype=np.float32)
+    for f in freqs:
+        out += _saw(f, n, sr) + _saw(f * 1.004, n, sr, phase=0.7)
+    env = _env(n, sr, 0.03, 0.15, 0.75, 0.05)
+    bright = _filt(out, sr, "lowpass", 3500)
+    dark = _filt(out, sr, "lowpass", 900)
+    att = np.exp(-np.arange(n) / sr * 6)
+    return ((dark + (bright - dark) * att) * env / (2 * len(freqs)) ** 0.5 * 0.6).astype(np.float32)
+
+
+def fiddle(sr, freqs, dur):
+    """Solo fiddle line with vibrato that develops over the note."""
+    n = int(dur * sr)
+    t = np.arange(n) / sr
+    f = freqs[0]
+    vib = 1 + 0.006 * np.sin(2 * np.pi * 5.5 * t) * np.minimum(1, t / 0.3)
+    ph = 2 * np.pi * np.cumsum(f * vib) / sr
+    x = sum(np.sin(k * ph) / k ** 0.9 for k in range(1, 12))
+    x = _filt(_filt(x.astype(np.float32), sr, "bandpass", (250, 6000)), sr, "highpass", 200)
+    return (x * _env(n, sr, 0.05, 0.1, 0.9, 0.04) * 0.25).astype(np.float32)
+
+
+def accordion(sr, freqs, dur):
+    n = int(dur * sr)
+    t = np.arange(n) / sr
+    out = np.zeros(n)
+    for f in freqs:
+        for det in (0.997, 1.003):  # musette tuning
+            ph = 2 * np.pi * f * det * t
+            out += np.sign(np.sin(ph)) * 0.4 + np.sin(2 * ph) * 0.3
+    out = _filt(out.astype(np.float32), sr, "lowpass", 3000)
+    return (out * _env(n, sr, 0.04, 0.05, 0.95, 0.05) / (2 * len(freqs)) ** 0.5 * 0.4).astype(np.float32)
+
+
+def _bell_partials(sr, freqs, dur, partials, decay):
+    n = int(max(dur, 0.6) * sr)
+    t = np.arange(n) / sr
+    out = np.zeros(n)
+    for f in freqs:
+        for ratio, amp, d in partials:
+            out += amp * np.sin(2 * np.pi * f * ratio * t) * np.exp(-t * d * decay)
+    return (out * _env(n, sr, 0.001, 1.0, 1.0, 0.05) / len(freqs) ** 0.5).astype(np.float32)
+
+
+def marimba(sr, freqs, dur):
+    return _bell_partials(sr, freqs, dur, [(1, 1.0, 6), (4, 0.35, 14), (9.9, 0.08, 30)], 1.0) * 0.6
+
+
+def vibes(sr, freqs, dur):
+    x = _bell_partials(sr, freqs, dur, [(1, 1.0, 1.2), (4, 0.25, 3), (10, 0.05, 6)], 1.0)
+    t = np.arange(len(x)) / sr
+    return (x * (1 + 0.3 * np.sin(2 * np.pi * 5 * t)) * 0.45).astype(np.float32)
+
+
+def steelpan(sr, freqs, dur):
+    return _bell_partials(sr, freqs, dur, [(1, 1.0, 3), (2, 0.6, 4), (3, 0.25, 6), (4.02, 0.12, 8)], 1.0) * 0.45
+
+
+def bell(sr, freqs, dur):
+    return _bell_partials(sr, freqs, dur, [(1, 1.0, 1.0), (2.76, 0.5, 1.6), (5.4, 0.25, 2.5), (8.93, 0.12, 4)], 1.0) * 0.4
+
+
+def flute(sr, freqs, dur):
+    n = int(dur * sr)
+    t = np.arange(n) / sr
+    f = freqs[0]
+    vib = 1 + 0.004 * np.sin(2 * np.pi * 5 * t)
+    ph = 2 * np.pi * np.cumsum(f * vib) / sr
+    tone = np.sin(ph) + 0.15 * np.sin(2 * ph)
+    breath = _filt(_noise(n, 17), sr, "bandpass", (f, min(f * 4, 9000))) * 0.12
+    return ((tone + breath) * _env(n, sr, 0.06, 0.1, 0.9, 0.06) * 0.4).astype(np.float32)
+
+
+def choir(sr, freqs, dur):
+    """'Aah' choir pad: buzzy voices filtered through vowel formants."""
+    n = int(dur * sr)
+    t = np.arange(n) / sr
+    src = np.zeros(n)
+    rng = np.random.default_rng(23)
+    for f in freqs:
+        for _ in range(3):
+            vib = 1 + 0.005 * np.sin(2 * np.pi * rng.uniform(4.5, 6) * t + rng.uniform(0, 6))
+            ph = 2 * np.pi * np.cumsum(f * rng.uniform(0.996, 1.004) * vib) / sr
+            src += sum(np.sin(k * ph) / k for k in range(1, 20))
+    src = src.astype(np.float32)
+    out = sum(_filt(src, sr, "bandpass", (fc * 0.85, fc * 1.15)) * g for fc, g in ((730, 1.0), (1090, 0.5), (2440, 0.25)))
+    return (out * _env(n, sr, min(0.3, dur / 3), 0.1, 1.0, min(0.3, dur / 3)) / (3 * len(freqs)) ** 0.5 * 0.9).astype(np.float32)
+
+
+def guitar(sr, freqs, dur):
+    """Clean electric guitar chord (slightly overdriven pluck)."""
+    n = int(max(dur, 0.25) * sr)
+    out = np.zeros(n, dtype=np.float32)
+    for i, f in enumerate(freqs):
+        off = int(i * 0.006 * sr)
+        out[off:] += _karplus(f, n - off, sr, 0.996, 0.7, seed=110 + i)
+    out = np.tanh(1.8 * out) * _env(n, sr, 0.001, dur, 0.7, 0.03)
+    return (_filt(out, sr, "lowpass", 5000) / len(freqs) ** 0.5).astype(np.float32)
+
+
+def sitar(sr, freqs, dur):
+    n = int(max(dur, 0.4) * sr)
+    x = _karplus(freqs[0], n, sr, 0.997, 0.9, seed=33)
+    buzz = np.tanh(6 * x) * 0.3  # the bridge 'jawari' buzz
+    t = np.arange(n) / sr
+    sympathetic = 0.15 * np.sin(2 * np.pi * freqs[0] * 2 * t) * np.exp(-t * 2)
+    return ((x + buzz + sympathetic) * 0.6).astype(np.float32)
+
+
 VOICES = {
-    "kick": kick, "kick808": kick808, "snare": snare, "clap": clap, "rim": rim, "hat": hat,
-    "openhat": openhat, "shaker": shaker, "tambourine": tambourine, "crash": crash,
-    "bass": bass_saw, "sub": sub, "upright": upright, "pluck": pluck, "banjo": banjo,
-    "strum": strum, "supersaw": supersaw, "pad": pad, "piano": piano, "rhodes": rhodes,
-    "organ": organ, "power": power, "lead": lead,
+    "kick": kick, "kick808": kick808, "hardkick": hardkick, "snare": snare, "clap": clap, "rim": rim,
+    "hat": hat, "openhat": openhat, "shaker": shaker, "tambourine": tambourine, "crash": crash,
+    "cowbell": cowbell, "conga": conga, "clave": clave, "snareroll": snareroll, "riser": riser, "impact": impact,
+    "bass": bass_saw, "sub": sub, "upright": upright, "reese": reese, "wobble": wobble, "logdrum": logdrum,
+    "pluck": pluck, "banjo": banjo, "strum": strum, "guitar": guitar, "power": power, "sitar": sitar,
+    "supersaw": supersaw, "pad": pad, "strings": strings, "choir": choir, "brass": brass,
+    "piano": piano, "rhodes": rhodes, "organ": organ, "accordion": accordion,
+    "lead": lead, "chip": chip, "fiddle": fiddle, "flute": flute,
+    "marimba": marimba, "vibes": vibes, "steelpan": steelpan, "bell": bell,
 }
-DRUMS = {"kick", "snare", "clap", "rim", "hat", "openhat", "shaker", "tambourine", "crash"}
+DRUMS = {"kick", "hardkick", "snare", "clap", "rim", "hat", "openhat", "shaker", "tambourine", "crash",
+         "cowbell", "conga", "clave", "snareroll", "riser", "impact"}
+BASS = {"bass", "sub", "upright", "reese", "wobble", "logdrum", "kick808"}
+
+# How instruments are grouped in menus
+CATEGORIES = {
+    "Drums & percussion": ["kick", "kick808", "hardkick", "snare", "clap", "rim", "hat", "openhat", "shaker",
+                           "tambourine", "crash", "cowbell", "conga", "clave"],
+    "Bass": ["bass", "sub", "upright", "reese", "wobble", "logdrum"],
+    "Guitars & strings": ["strum", "guitar", "power", "pluck", "banjo", "sitar", "fiddle", "strings"],
+    "Keys": ["piano", "rhodes", "organ", "accordion"],
+    "Synths": ["supersaw", "pad", "lead", "chip"],
+    "Voices & winds": ["choir", "brass", "flute"],
+    "Mallets & bells": ["marimba", "vibes", "steelpan", "bell"],
+    "FX": ["riser", "impact", "snareroll"],
+}
+
+
+# What a newly added instrument plays until you edit it: (pattern, notes, octave, note length in 16ths)
+DEFAULT_PARTS = {
+    "kick": ("X...X...X...X...", "R", 2, 1), "kick808": ("X.........X.....", "R", 1, 6), "hardkick": ("X...X...X...X...", "R", 2, 1),
+    "snare": ("....X.......X...", "R", 2, 1), "clap": ("....X.......X...", "R", 2, 1), "rim": ("....x.......x...", "R", 2, 1),
+    "hat": ("x.x.x.x.x.x.x.x.", "R", 2, 1), "openhat": ("..x...x...x...x.", "R", 2, 1), "shaker": ("xxxxxxxxxxxxxxxx", "R", 2, 1),
+    "tambourine": ("x.x.x.x.x.x.x.x.", "R", 2, 1), "crash": ("X" + "." * 63, "R", 2, 1), "cowbell": ("x..x..x...x..x..", "R", 2, 1),
+    "conga": ("..x.x..x..x.x..x", "R", 2, 1), "clave": ("x..x..x...x.x...", "R", 2, 1), "snareroll": ("." * 12 + "xxxx", "R", 2, 1),
+    "riser": ("x" + "." * 63, "R", 2, 64), "impact": ("X" + "." * 63, "R", 2, 1),
+    "bass": ("x.x.x.x.x.x.x.x.", "R", 1, 1), "sub": ("x.......x.......", "R", 1, 7), "upright": ("x.......x.......", "R5", 1, 6),
+    "reese": ("x...............", "R", 1, 15), "wobble": ("x.......x.......", "R", 1, 8), "logdrum": ("x..x..x.....x...", "R", 1, 2),
+    "pluck": ("x..x..x...x..x..", "A", 3, 1), "banjo": ("x.xx.xx.x.xx.xx.", "A", 3, 2), "strum": ("x...x.x.x...x.x.", "C", 3, 3),
+    "guitar": ("x.x.x.x.x.x.x.x.", "A", 3, 2), "power": ("x.x.x.x.x.x.x.x.", "R", 2, 1), "sitar": ("x..x..x.x.......", "A", 3, 3),
+    "fiddle": ("x...x...x...x...", "A", 4, 4), "strings": ("x...............", "C", 3, 16),
+    "supersaw": ("x.....x.....x...", "C", 4, 1.5), "pad": ("x...............", "C", 3, 16), "lead": ("xxxxxxxxxxxxxxxx", "A", 4, 1),
+    "chip": ("x.x.x.x.x.x.x.x.", "A", 4, 1), "piano": ("x.......x.......", "C", 3, 8), "rhodes": ("x.......x.......", "C", 3, 8),
+    "organ": ("..x...x...x...x.", "C", 4, 1.2), "accordion": ("x.x.x.x.x.x.x.x.", "C", 3, 1.5),
+    "choir": ("x...............", "C", 3, 16), "brass": ("x.....x.....x...", "C", 3, 2), "flute": ("x...x...x...x...", "A", 4, 3),
+    "marimba": ("x.xx.x.xx.x.x.x.", "A", 3, 1), "vibes": ("x...x...x...x...", "A", 4, 3), "steelpan": ("x..x..x...x..x..", "A", 4, 1),
+    "bell": ("x.......x.......", "A", 5, 4),
+}
+
+
+def default_layer(sound: str, **overrides) -> "Layer":
+    """A sensible part for `sound`, ready to layer on any song."""
+    if sound not in VOICES:
+        raise ValueError(f"unknown instrument '{sound}'. Choose from: {', '.join(sorted(VOICES))}")
+    pattern, notes, octave, length = DEFAULT_PARTS.get(sound, ("x...x...x...x...", "R", 3, 1))
+    kw = dict(pattern=pattern, notes=notes, octave=octave, length=length, gain_db=-6.0 if sound in DRUMS else -12.0,
+              follow_energy=False, name=f"added {sound}")
+    kw.update({k: v for k, v in overrides.items() if v is not None})
+    return Layer(sound, **kw)
+
+
+def role(sound: str) -> str:
+    """drums | bass | music (used for genre fusion). The 808 travels with the drums."""
+    if sound in DRUMS or sound == "kick808":
+        return "drums"
+    if sound in BASS:
+        return "bass"
+    return "music"
 
 
 @lru_cache(maxsize=4096)
@@ -312,6 +607,7 @@ class Layer:
     length: float = 1.0  # note length in 16th steps (tonal voices)
     follow_energy: bool = True  # sit out quiet bars (intros, breakdowns)
     name: str = ""
+    bars: list[int] | None = None  # play only in these bars (None = every bar)
 
     def __post_init__(self):
         if self.sound not in VOICES:
@@ -380,7 +676,10 @@ def render_layers(layers: list[Layer], analysis: Analysis, sr: int, n_samples: i
         mono = np.zeros(n_samples, dtype=np.float32)
         times: list[float] = []
         loop_bars = len(layer.pattern) // 16
+        only = set(layer.bars) if layer.bars is not None else None
         for bi, bar in enumerate(bars):
+            if only is not None and bi not in only:
+                continue
             if layer.follow_energy and energy is not None and bi < len(energy) and energy[bi] < energy_threshold:
                 continue
             chord = chords[min(bi, len(chords) - 1)]

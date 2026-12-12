@@ -14,7 +14,7 @@ from flask import Flask, abort, jsonify, request, send_from_directory
 
 from . import genres as genre_lib
 from . import settings
-from .instruments import VOICES
+from .instruments import CATEGORIES, DEFAULT_PARTS, VOICES, Layer, default_layer
 
 ALLOWED = {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac", ".aiff", ".aif", ".opus", ".wma"}
 
@@ -54,17 +54,56 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
 
     @app.get("/api/options")
     def options():
-        from .cli import DEFAULT_PARTS
-        from .pipeline import EXTRA_EFFECTS
+        from .pipeline import EFFECTS, MODES
+        from .stems import demucs_available
+        from .voice import COLOURS, HARMONIES, PRESETS
 
         return jsonify({
-            "genres": [{"name": g.name, "description": g.description, "bpm_range": g.bpm_range} for g in genre_lib.GENRES.values()],
+            "genres": [_genre_json(g) for g in genre_lib.GENRES.values()],
+            "genre_categories": list(genre_lib.by_category()),
+            "modes": [{"name": k, "label": m.label, "description": m.description} for k, m in MODES.items()],
+            "voices": [{"name": k, "label": v.get("label", k)} for k, v in PRESETS.items()],
+            "harmonies": list(HARMONIES),
+            "colours": list(COLOURS),
             "instruments": sorted(VOICES),
+            "instrument_categories": CATEGORIES,
+            "default_parts": {k: {"pattern": v[0], "notes": v[1], "octave": v[2], "length": v[3]} for k, v in DEFAULT_PARTS.items()},
             "default_patterns": {k: v[0] for k, v in DEFAULT_PARTS.items()},
-            "effects": list(EXTRA_EFFECTS),
+            "effects": [{"name": k, "label": label} for k, (label, _) in EFFECTS.items()],
+            "demucs": demucs_available(),
             "desktop": desktop,
             "settings": settings.status(),
         })
+
+    @app.get("/api/genre")
+    def genre_detail():
+        """A genre (optionally fused with another's drums/instruments) with its full parts list."""
+        try:
+            g = _genre_from(request.args)
+        except KeyError as e:
+            abort(404, str(e))
+        if g is None:
+            abort(400, "no genre")
+        return jsonify(_genre_json(g, full=True))
+
+    @app.post("/api/plan")
+    def plan():
+        from .producer import plan_remix
+
+        body = request.get_json(force=True) or {}
+        text = str(body.get("text", "")).strip()
+        if not text:
+            abort(400, "describe the remix you want")
+        analysis = songs.get(str(body.get("id", "")), {}).get("analysis")
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            return jsonify({"error": "Add your Anthropic API key in Settings to use the AI producer."}), 400
+        try:
+            return jsonify(plan_remix(text, analysis))
+        except Exception as e:
+            msg = f"{type(e).__name__}: {e}"
+            if "api_key" in str(e).lower() or "authentication" in type(e).__name__.lower():
+                msg += " (add your Anthropic API key in Settings)"
+            return jsonify({"error": msg}), 502
 
     @app.get("/api/settings")
     def get_settings():
@@ -110,8 +149,7 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
 
         try:
             from .audio import load, save
-            from .cli import parse_layer
-            from .pipeline import TransformOptions, transform
+            from .pipeline import transform
 
             genre = None
             if params.get("style"):
@@ -121,21 +159,11 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
                 genre = design_genre(params["style"])
                 say(f"designed '{genre.name}': {genre.description}")
                 job["genre"] = genre.to_dict()
-            elif params.get("genre"):
-                genre = genre_lib.get(params["genre"])
-
-            def num(key):
-                v = params.get(key)
-                return float(v) if v not in (None, "") else None
-
-            opts = TransformOptions(
-                genre=genre, bpm=num("bpm"), tempo=num("tempo"), semitones=num("pitch") or 0.0,
-                add=[parse_layer(s) for s in params.get("add", [])], remove_drums=bool(params.get("no_drums")),
-                effects=list(params.get("fx", [])), ai_backend=params.get("ai") or None,
-                ai_mix=num("ai_mix") if num("ai_mix") is not None else 1.0, start=num("start") or 0.0, end=num("end"),
-            )
+            mashup_path = songs.get(str(params.get("mashup_id") or ""), {}).get("path")
+            opts = params_to_options(params, genre, load(mashup_path) if mashup_path else None)
             result = transform(load(song_path), opts=opts, progress=say)
-            name = f"{job_id}.mp3"
+            ext = params.get("format") if params.get("format") in ("mp3", "wav", "flac") else "mp3"
+            name = f"{job_id}.{ext}"
             save(os.path.join(work, name), result.audio, result.sr)
             with lock:
                 job.update(status="done", url=f"/files/{name}", file=name, summary=result.summary())
@@ -173,3 +201,97 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
 
     app.config["WORKDIR"] = work
     return app
+
+
+def _genre_json(g: genre_lib.Genre, full: bool = False) -> dict:
+    d = {"name": g.name, "label": g.label, "description": g.description, "bpm_range": g.bpm_range,
+         "category": g.category, "tags": g.tags}
+    if full:
+        d.update(g.to_dict())
+    return d
+
+
+def _genre_from(args) -> genre_lib.Genre | None:
+    base = args.get("genre") or args.get("name")
+    drums, music = args.get("drums_from") or None, args.get("instruments_from") or None
+    if not (base or drums or music):
+        return None
+    g = genre_lib.get(base) if base else genre_lib.get(music or drums)
+    if drums or music:
+        g = genre_lib.fuse(g, genre_lib.get(drums) if drums else None, genre_lib.get(music) if music else None)
+    return g
+
+
+def _num(params: dict, key: str, default=None):
+    v = params.get(key)
+    if v in (None, ""):
+        return default
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        raise ValueError(f"'{key}' must be a number")
+
+
+def _layer(spec) -> Layer:
+    if isinstance(spec, str):
+        from .cli import parse_layer
+
+        return parse_layer(spec)
+    spec = dict(spec)
+    sound = str(spec.pop("sound", ""))
+    allowed = {"pattern", "notes", "octave", "gain_db", "pan", "length", "follow_energy", "name"}
+    kw = {k: v for k, v in spec.items() if k in allowed and v not in (None, "")}
+    if "pattern" in kw:
+        kw["pattern"] = "".join(c if c in "Xx-." else "." for c in str(kw["pattern"]))
+        kw["pattern"] += "." * (-len(kw["pattern"]) % 16)
+    for k in ("octave",):
+        if k in kw:
+            kw[k] = int(kw[k])
+    for k in ("gain_db", "pan", "length"):
+        if k in kw:
+            kw[k] = float(kw[k])
+    return default_layer(sound, **kw)
+
+
+def params_to_options(params: dict, genre: genre_lib.Genre | None = None, mashup=None):
+    """The app's JSON request -> TransformOptions (shared with tests)."""
+    from .pipeline import TransformOptions
+    from .voice import VoiceOptions
+
+    if genre is None and params.get("genre"):
+        genre = genre_lib.get(params["genre"])
+    layers = None
+    if params.get("layers") is not None:  # the parts editor sends the full, edited list
+        layers = [_layer(l) for l in params["layers"] if not (isinstance(l, dict) and l.get("mute"))]
+    fx = params.get("fx") or []
+    if isinstance(fx, dict):
+        fx = [f"{k}={float(v)}" for k, v in fx.items()]
+    v = params.get("voice") or {}
+    voice = None
+    if v:
+        voice = VoiceOptions(
+            preset=v.get("preset") or "natural", level=_num(v, "level", 1.0), pitch=_num(v, "pitch"),
+            formant=_num(v, "formant"), autotune=_num(v, "autotune", 0.0), harmony=v.get("harmony") or "none",
+            harmony_level=_num(v, "harmony_level", 0.5), double=bool(v.get("double")), reverb=_num(v, "reverb", 0.0),
+            echo=_num(v, "echo", 0.0), colour=v.get("colour") or "none",
+        )
+    eq = params.get("eq") or (0, 0, 0)
+    builds = params.get("builds")
+    return TransformOptions(
+        genre=genre, mode=params.get("mode") or "none",
+        bpm=_num(params, "bpm"), tempo=_num(params, "tempo"), semitones=_num(params, "pitch", 0.0),
+        varispeed=_num(params, "varispeed", 0.0),
+        drums_from=params.get("drums_from") or None, instruments_from=params.get("instruments_from") or None,
+        layers=layers, add=[_layer(s) for s in params.get("add", [])], intensity=_num(params, "intensity", 1.0),
+        swing=_num(params, "swing"), builds=None if builds in (None, "") else bool(builds),
+        voice=voice, stems={k: float(x) for k, x in (params.get("stems") or {}).items() if x not in (None, "")},
+        separation=params.get("separation") or "auto", remove_drums=bool(params.get("no_drums")),
+        mashup=mashup, mashup_part=params.get("mashup_part") or "vocals", mashup_level=_num(params, "mashup_level", 1.0),
+        effects=list(fx), eq=tuple(float(x) for x in eq), low_cut=_num(params, "low_cut", 0.0),
+        high_cut=_num(params, "high_cut", 0.0), width=_num(params, "width", 1.0), loudness=_num(params, "loudness", -14.0),
+        fade_in=_num(params, "fade_in", 0.01), fade_out=_num(params, "fade_out", 0.5),
+        intro_bars=int(_num(params, "intro_bars", 0)), outro_bars=int(_num(params, "outro_bars", 0)),
+        stutter=int(_num(params, "stutter", 0)), tape_stop=bool(params.get("tape_stop")), reverse=bool(params.get("reverse")),
+        ai_backend=params.get("ai") or None, ai_mix=_num(params, "ai_mix", 1.0), ai_prompt=params.get("ai_prompt") or None,
+        start=_num(params, "start", 0.0), end=_num(params, "end"),
+    )
