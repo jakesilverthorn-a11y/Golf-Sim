@@ -55,6 +55,7 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
     @app.get("/api/options")
     def options():
         from .pipeline import EFFECTS, MODES
+        from .models import runtime_available
         from .stems import demucs_available
         from .voice import COLOURS, HARMONIES, PRESETS
 
@@ -71,6 +72,7 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
             "default_patterns": {k: v[0] for k, v in DEFAULT_PARTS.items()},
             "effects": [{"name": k, "label": label} for k, (label, _) in EFFECTS.items()],
             "demucs": demucs_available(),
+            "neural": runtime_available(),
             "desktop": desktop,
             "settings": settings.status(),
         })

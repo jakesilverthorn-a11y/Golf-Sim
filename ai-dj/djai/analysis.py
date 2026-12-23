@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import librosa
 import numpy as np
@@ -44,6 +44,7 @@ class Analysis:
     mode: str  # "major" | "minor"
     chords: list[Chord] = field(default_factory=list)  # one per bar, starting at `downbeat`
     duration: float = 0.0
+    meter: int = 4  # beats per bar as heard (3 = waltz time)
 
     @property
     def key(self) -> str:
@@ -88,31 +89,130 @@ def _estimate_key(chroma: np.ndarray) -> tuple[int, str]:
     return best[1], best[2]
 
 
-def _bar_chords(chroma: np.ndarray, frame_times: np.ndarray, bars: list[np.ndarray], key_root: int, mode: str) -> list[Chord]:
-    triads = _MAJOR_TRIADS if mode == "major" else _MINOR_TRIADS
-    candidates = [Chord((key_root + off) % 12, q) for off, q in triads]
-    chords: list[Chord] = []
-    prev = candidates[0]
-    for bar in bars:
+def _bar_chords(chroma: np.ndarray, frame_times: np.ndarray, bars: list[np.ndarray], key_root: int, mode: str,
+                bass_chroma: np.ndarray | None = None) -> list[Chord]:
+    """One chord per bar: the most plausible *sequence* (Viterbi), not each bar on its own.
+
+    All 24 major/minor triads can occur, but chords that belong to the key are favoured, and
+    changing chord has a small cost, so passing notes and melody don't cause flicker.
+    The bass line, when we have it separately, says which note is the root.
+    """
+    triads = {((key_root + off) % 12, q) for off, q in (_MAJOR_TRIADS if mode == "major" else _MINOR_TRIADS)}
+    states = [Chord(r, q) for q in ("maj", "min") for r in range(12)]
+    templates = np.zeros((24, 12))
+    for i, ch in enumerate(states):
+        for off, w in ((0, 1.0), (4 if ch.quality == "maj" else 3, 0.9), (7, 0.8)):
+            templates[i, (ch.root + off) % 12] = w
+    templates /= np.linalg.norm(templates, axis=1, keepdims=True)
+    prior = np.array([0.0 if (c.root, c.quality) in triads else -0.14 for c in states])
+
+    def bar_vec(C, bar):
         sel = (frame_times >= bar[0]) & (frame_times < bar[-1])
-        if not sel.any():
-            chords.append(prev)
+        v = C[:, sel].mean(axis=1) if sel.any() else np.zeros(12)
+        return v
+
+    if not bars:
+        return []
+    raw = np.array([bar_vec(chroma, b) for b in bars])
+    level = np.linalg.norm(raw, axis=1)
+    vecs = raw / np.maximum(level[:, None], 1e-9)
+    score = vecs @ templates.T + prior
+    if bass_chroma is not None:
+        braw = np.array([bar_vec(bass_chroma, b) for b in bars])
+        bl = np.linalg.norm(braw, axis=1)
+        bv = braw / np.maximum(bl[:, None], 1e-9)
+        sure = np.clip(bl / (np.median(bl) + 1e-9), 0, 1)[:, None]
+        for i, ch in enumerate(states):
+            score[:, i] += 0.35 * sure[:, 0] * bv[:, ch.root]
+    score *= np.clip(level / (np.median(level) + 1e-9), 0.05, 1)[:, None]  # near-silent bars follow their neighbours
+    stay = 0.04
+    dp, back = score[0].copy(), np.zeros((len(bars), 24), dtype=int)
+    for t in range(1, len(bars)):
+        jump = int(np.argmax(dp))
+        keep = dp + stay
+        back[t] = np.where(keep >= dp[jump], np.arange(24), jump)
+        dp = np.maximum(keep, dp[jump]) + score[t]
+    path = [int(np.argmax(dp))]
+    for t in range(len(bars) - 1, 0, -1):
+        path.append(int(back[t][path[-1]]))
+    return [states[i] for i in reversed(path)]
+
+
+def _chroma(mono: np.ndarray, sr: int) -> np.ndarray:
+    # C2 up, so kick thumps don't read as notes; no per-frame normalisation, so quiet frames weigh little
+    return librosa.feature.chroma_cqt(y=mono, sr=sr, hop_length=512, fmin=librosa.note_to_hz("C2"), n_octaves=6, norm=None)
+
+
+def beat_offset(drums: np.ndarray, sr: int, beats: np.ndarray, span: float = 0.05) -> float:
+    """Seconds by which the real drum hits sit after (+) or before (-) the beat times, or 0 if unclear.
+
+    Beat detectors mark where a beat is *felt*; new drums must land where the band actually hits.
+    """
+    mono = to_mono(drums)
+    env = librosa.onset.onset_strength(y=mono, sr=sr, hop_length=128, n_fft=1024)
+    t = np.arange(len(env)) * 128 / sr
+    beats = beats[(beats > span) & (beats < len(mono) / sr - span)]
+    if len(beats) < 16 or env.max() <= 0:
+        return 0.0
+    lags = np.arange(-span, span + 1e-9, 0.002)
+    curve = np.array([np.interp(beats + lag, t, env).mean() for lag in lags])
+    i = int(np.argmax(curve))
+    if curve[i] < 1.5 * env.mean() or i in (0, len(lags) - 1):  # no clear hit, or it isn't a beat offset
+        return 0.0
+    return float(lags[i]) - 0.004  # the onset curve itself reads 4 ms late
+
+
+def refine_with_stems(a: Analysis, stems: dict[str, np.ndarray], sr: int) -> Analysis:
+    """Re-detect key and chords without the singing and drums in the way."""
+    def prep(x):
+        return librosa.resample(to_mono(x), orig_sr=sr, target_sr=ANALYSIS_SR)
+
+    music, bass, vocals = prep(stems["other"]), prep(stems["bass"]), prep(stems["vocals"])
+    cm = _chroma(music, ANALYSIS_SR)
+    cb = librosa.feature.chroma_cqt(y=bass, sr=ANALYSIS_SR, hop_length=512, fmin=librosa.note_to_hz("C1"), n_octaves=3, norm=None)
+    cv = _chroma(vocals, ANALYSIS_SR)
+    key_root, mode = _estimate_key(cm / (cm.mean() + 1e-9) + 0.7 * cb / (cb.mean() + 1e-9) + 0.7 * cv / (cv.mean() + 1e-9))
+    times = librosa.frames_to_time(np.arange(cm.shape[1]), sr=ANALYSIS_SR, hop_length=512)
+    chords = _bar_chords(cm + 0.5 * cb, times, a.bars(), key_root, mode, bass_chroma=cb)
+    return replace(a, key_root=key_root, mode=mode, chords=chords, beats=a.beats + beat_offset(stems["drums"], sr, a.beats))
+
+
+def smooth_beats(beats: np.ndarray, span: int = 9) -> np.ndarray:
+    """Follow the band's tempo drift but not the detector's (or a player's) few-millisecond jitter."""
+    n = len(beats)
+    if n < 5:
+        return beats
+    out, half = np.empty(n), span // 2
+    for i in range(n):
+        lo, hi = max(0, min(i - half, n - span)), min(n, max(i + half + 1, span))
+        k = np.arange(lo, hi)
+        slope = np.median(np.diff(beats[lo:hi]))
+        # robust line: one badly placed beat must not bend its neighbours
+        resid = beats[lo:hi] - slope * k
+        keep = np.abs(resid - np.median(resid)) < 0.12 * slope
+        c = np.polyfit(k[keep], beats[lo:hi][keep], 1) if keep.sum() >= 3 else (slope, np.median(resid))
+        out[i] = c[0] * i + c[1]
+    return np.maximum.accumulate(out + np.arange(n) * 1e-6)
+
+
+def _fill_beats(beats: np.ndarray) -> np.ndarray:
+    """Insert beats the detector skipped and drop doubled ones, so counting in fours stays right."""
+    if len(beats) < 8:
+        return beats
+    out = [beats[0]]
+    for i in range(1, len(beats)):
+        near = np.diff(beats[max(0, i - 8) : i + 8])
+        p = float(np.median(near))
+        gap = beats[i] - out[-1]
+        if gap < 0.55 * p:
             continue
-        c = chroma[:, sel].mean(axis=1)
-        best, best_score = prev, -np.inf
-        for ch in candidates:
-            third = 4 if ch.quality == "maj" else 3
-            score = 1.2 * c[ch.root] + c[(ch.root + third) % 12] + c[(ch.root + 7) % 12]
-            if ch.root == prev.root:
-                score += 0.05  # slight stickiness avoids flicker
-            if score > best_score:
-                best, best_score = ch, score
-        chords.append(best)
-        prev = best
-    return chords
+        k = int(round(gap / p))
+        out += [out[-1] + gap * j / k for j in range(1, k)] if k >= 2 else []
+        out.append(beats[i])
+    return np.array(out)
 
 
-def analyze(y: np.ndarray, sr: int) -> Analysis:
+def analyze(y: np.ndarray, sr: int, progress=None) -> Analysis:
     mono = to_mono(y)
     if sr != ANALYSIS_SR:
         mono = librosa.resample(mono, orig_sr=sr, target_sr=ANALYSIS_SR)
@@ -120,28 +220,49 @@ def analyze(y: np.ndarray, sr: int) -> Analysis:
     duration = len(mono) / asr
     hop = 512
 
-    onset_env = librosa.onset.onset_strength(y=mono, sr=asr, hop_length=hop)
-    tempo, beat_frames = librosa.beat.beat_track(onset_envelope=onset_env, sr=asr, hop_length=hop)
-    bpm = float(np.atleast_1d(tempo)[0]) or 120.0
-    detected = librosa.frames_to_time(beat_frames, sr=asr, hop_length=hop)
-    beats = extend_grid(detected, duration, bpm)
-    if len(detected) >= 2:
-        bpm = 60.0 / float(np.median(np.diff(detected)))
+    from . import beats as nn_beats
+    from . import models
 
-    # Downbeat: the beat phase (mod 4) with the most low-frequency onset energy (kick drums).
-    low_env = librosa.onset.onset_strength(y=mono, sr=asr, hop_length=hop, fmax=200, n_mels=32)
-    beat_idx = np.clip(librosa.time_to_frames(beats, sr=asr, hop_length=hop), 0, len(low_env) - 1)
-    strengths = low_env[beat_idx]
-    downbeat = int(np.argmax([strengths[p::4].sum() for p in range(4)]))
+    detected, downs, meter = np.array([]), np.array([]), 4
+    if models.runtime_available():
+        try:
+            detected, downs, _, _ = nn_beats.track(mono, asr, progress)
+        except Exception as e:  # offline before the model was ever downloaded
+            if progress:
+                progress(f"beat model unavailable ({e}); using the basic beat detector")
+    if len(detected) >= 8:
+        raw = _fill_beats(detected)
+        beats = smooth_beats(raw)
+        idx = np.array([int(np.argmin(np.abs(raw - t))) for t in downs])
+        if len(idx) > 4:
+            gaps = np.diff(idx)
+            meter = 3 if np.mean(gaps == 3) > 0.6 else 4
+        lead = beats[0] - np.median(np.diff(beats[:8])) * np.arange(1, 9)
+        lead = int((lead > -1e-9).sum())
+        votes = np.bincount((idx + lead) % 4, minlength=4) if len(idx) else np.array([1, 0, 0, 0])
+        bpm = 60.0 / float(np.median(np.diff(beats)))
+        beats = extend_grid(beats, duration, bpm)
+        downbeat = int(np.argmax(votes))
+    else:
+        onset_env = librosa.onset.onset_strength(y=mono, sr=asr, hop_length=hop)
+        tempo, beat_frames = librosa.beat.beat_track(onset_envelope=onset_env, sr=asr, hop_length=hop)
+        bpm = float(np.atleast_1d(tempo)[0]) or 120.0
+        detected = librosa.frames_to_time(beat_frames, sr=asr, hop_length=hop)
+        beats = extend_grid(smooth_beats(_fill_beats(detected)), duration, bpm)
+        if len(detected) >= 2:
+            bpm = 60.0 / float(np.median(np.diff(beats)))
+        # Downbeat: the beat phase (mod 4) with the most low-frequency onset energy (kick drums).
+        low_env = librosa.onset.onset_strength(y=mono, sr=asr, hop_length=hop, fmax=200, n_mels=32)
+        beat_idx = np.clip(librosa.time_to_frames(beats, sr=asr, hop_length=hop), 0, len(low_env) - 1)
+        strengths = low_env[beat_idx]
+        downbeat = int(np.argmax([strengths[p::4].sum() for p in range(4)]))
 
     harmonic = librosa.effects.harmonic(mono, margin=2.0)
-    # Start at C2 so kick-drum thumps (40-60 Hz) don't read as notes; no per-frame
-    # normalisation so quiet frames (silence, lone drum hits) carry little weight.
-    chroma = librosa.feature.chroma_cqt(y=harmonic, sr=asr, hop_length=hop, fmin=librosa.note_to_hz("C2"), n_octaves=6, norm=None)
+    chroma = _chroma(harmonic, asr)
     key_root, mode = _estimate_key(chroma)
     frame_times = librosa.frames_to_time(np.arange(chroma.shape[1]), sr=asr, hop_length=hop)
 
-    a = Analysis(bpm=bpm, beats=beats, downbeat=downbeat, key_root=key_root, mode=mode, duration=duration)
+    a = Analysis(bpm=bpm, beats=beats, downbeat=downbeat, key_root=key_root, mode=mode, duration=duration, meter=meter)
     a.chords = _bar_chords(chroma, frame_times, a.bars(), key_root, mode)
     return a
 
@@ -176,4 +297,5 @@ def retime(a: Analysis, rate: float, semitones: int = 0, beat_mult: float = 1.0)
         mode=a.mode,
         chords=[c.transposed(semitones) for c in chords],
         duration=a.duration / rate,
+        meter=a.meter,
     )

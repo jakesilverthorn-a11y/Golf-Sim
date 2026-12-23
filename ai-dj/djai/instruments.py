@@ -626,7 +626,9 @@ def _chord_freqs(chord: Chord, octave: int, symbol: str, arp_index: int) -> tupl
     seventh = 11 if chord.quality == "maj" else 10
     tones = {"R": 0, "3": third, "5": 7, "7": seventh, "8": 12}
     if symbol == "C":
-        return tuple(midi_to_hz(base + 12 + o) for o in (0, third, 7))
+        # voice-lead: keep the chord inside one octave so changes move by small steps, not leaps
+        low = 12 * (octave + 2) - 5
+        return tuple(midi_to_hz(low + (chord.root + o - low) % 12) for o in (0, third, 7))
     if symbol == "A":
         arp = [0, third, 7, 12, 7, third]
         return (midi_to_hz(base + 12 + arp[arp_index % len(arp)]),)

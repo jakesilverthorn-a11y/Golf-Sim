@@ -200,7 +200,7 @@
     <label class="row"><span>Drums</span><input type="range" data-k="stems.drums" data-optional min="0" max="1.5" step="0.05" value="1"><output data-fmt="pct" data-auto="auto"></output></label>
     <label class="row"><span>Bass</span><input type="range" data-k="stems.bass" data-optional min="0" max="1.5" step="0.05" value="1"><output data-fmt="pct" data-auto="auto"></output></label>
     <label class="row"><span>Other</span><input type="range" data-k="stems.other" data-optional min="0" max="1.5" step="0.05" value="1"><output data-fmt="pct" data-auto="auto"></output></label>
-    <label class="row"><span>Splitter</span><select data-k="separation" id="separation"><option value="auto">Automatic</option><option value="fast">Fast (built in)</option><option value="demucs">Demucs (best quality)</option></select><span></span></label>
+    <label class="row"><span>Splitter</span><select data-k="separation" id="separation"><option value="auto">Automatic (best available)</option><option value="fast">Quick but rough</option><option value="demucs">Demucs</option></select><span></span></label>
     <div class="hint">"auto" uses the genre's mix. Vocals at 0% makes a karaoke version.</div>
     <h2 style="margin-top:16px">Mash-up with a second song</h2>
     <div class="toolbar"><button class="btn" id="mashBtn" type="button">Load second song…</button><input type="file" id="mashFile" accept="audio/*" hidden><span class="mini" id="mashName">none</span><button class="iconbtn" id="mashClear" type="button" title="Remove" hidden>✕</button></div>

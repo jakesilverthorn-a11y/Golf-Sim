@@ -14,7 +14,7 @@ second song, and layer in new instruments that follow the song's beat and chords
 | **Genre mash-up** | drums from one genre, instruments from another; genre intensity 0-150%; swing; build-ups before drops |
 | **Remix type** (18) | slowed, slowed + reverb, sped up, nightcore, vaporwave, chopped & screwed, 8D audio, instrumental/karaoke, a cappella, drumless, no bass, extended DJ mix, glitch/stutter, tape-stop ending, reversed, old radio, underwater |
 | **Voice** (21 presets) | deeper, higher, masculine, feminine, child, chipmunk, giant, demon, robot, hard auto-tune, pop polish, alien, vocoder, whisper, choir, angelic, telephone, old radio, megaphone, stadium. Plus separate controls for pitch, character (formants), auto-tune amount, harmonies (third, fifth, octaves, choir), double-tracking, voice reverb/echo, tone colour, vocal level |
-| **The song's own parts** | levels for vocals, drums, bass and everything else (built-in splitter, or Demucs if installed) |
+| **The song's own parts** | levels for vocals, drums, bass and everything else (neural splitter) |
 | **Mash-up** | add a second song's vocals, instrumental, drums or the whole thing, auto-matched to tempo, key and downbeat |
 | **Instruments** (46) | drums & percussion, 808s, basses (reese, wobble, log drum...), guitars, banjo, sitar, fiddle, strings, keys, accordion, synths, chiptune, choir, brass, flute, marimba, vibes, steel pan, bells, risers and impacts. In the app every part is a step grid you can edit |
 | **Effects** (23, each with an amount) | reverb, echo, chorus, flanger, phaser, tremolo, trance gate, auto-pan, 8D, lo-fi, telephone, underwater, bass boost, bright, warm, distortion, bitcrusher, stereo wide, mono, sidechain pump, filter sweep, stutter, tape stop |
@@ -26,15 +26,17 @@ combination, and click **Use these settings** on any result to go back to it.
 
 ## How it works
 
-1. **Listen.** The song is analysed for tempo, beat grid, bar lines, key and the chord of
-   every bar.
-2. **Re-time.** Each genre has a natural tempo range (EDM 124-130, country 88-118...). The
-   song is time-stretched into that range without changing its pitch. A 64 BPM ballad is
-   treated as 128 "double time" instead of being sped up 2x.
-3. **Split.** The song is separated into vocals, drums, bass and other instruments, so each
-   can be turned up, down or off, and the vocals can be re-voiced on their own.
-4. **Play along.** New parts (drums, bass, banjo, supersaws, organ skanks, 808s...) are
-   synthesised and sequenced on the song's beat grid, playing the song's own chords.
+1. **Listen.** A neural network finds the beats and bar lines; the key and the chord of every
+   bar are read from the instruments, without the singing in the way.
+2. **Split.** Neural networks separate the song into vocals, drums, bass and everything else.
+3. **Re-time.** Each genre has a natural tempo range (EDM 124-130, country 88-118...). Every
+   part of the song, *the singer included*, goes through one beat-accurate time map onto a
+   perfectly steady grid at the new tempo, so nothing drifts apart. Pitch stays put.
+4. **Rebuild.** The song's own structure (intro, verses, choruses, breakdowns) decides what
+   plays when: new parts enter on phrase lines, build into the choruses and thin out in quiet
+   sections. New drums and bass *replace* the originals; the song's other instruments sit
+   underneath as colour. Levels are set around the vocal. An extended DJ mix gets an intro and
+   outro made from the song's own music, with the beat carrying straight into the first verse.
 5. **Re-voice.** The vocals can be pitch-shifted with or without their formants, auto-tuned
    to the song's key, harmonised in key, vocoded against the chords, and more.
 6. **Colour.** Genre effects: sidechain pumping for EDM, vinyl crackle for lo-fi, slap-back
@@ -151,9 +153,11 @@ effects and feed them back with `--preset`.
   fiddles and pedal steel), use the MusicGen pass.
 - The voice changer transforms the singer's own voice (pitch, character, tuning,
   harmonies, effects). It does not imitate other real singers.
-- The built-in stem splitter is fast and needs nothing extra but lets some bleed through
-  (a karaoke version keeps a faint ghost of the vocal). `pip install demucs` gives
-  studio-grade separation; choose it with `--separation demucs` or in the app.
+- The first song you process downloads about 200 MB of models (once). Splitting a 4-minute song
+  then takes a few minutes on an ordinary computer; the last two songs are remembered while
+  the app is open, so trying more remixes of them is much quicker.
+- Offline before that download, or with "Quick but rough" (`--separation fast`), a simpler
+  splitter is used that leaves vocal traces in the backing. Remixes sound clearly worse.
 - Remix types that change speed and pitch together move in whole semitones so the new
   instruments stay in tune.
 - MusicGen writes up to ~30 s at a time; longer songs are generated in bar-aligned chunks
@@ -168,7 +172,10 @@ effects and feed them back with `--preset`.
 |---|---|
 | `djai/analysis.py` | tempo, beats, downbeats, key, per-bar chords |
 | `djai/effects.py` | time-stretch/pitch/formants (Rubber Band), varispeed, EQ, reverb, delay, modulation and DJ effects, mastering |
-| `djai/stems.py` | vocals / drums / bass / other separation (built in, or Demucs) |
+| `djai/stems.py` | vocals / drums / bass / other separation (MDX-Net networks, simple fallback, or Demucs) |
+| `djai/models.py`, `djai/beats.py` | model downloads; neural beat and bar-line tracking |
+| `djai/warp.py` | moves a performance onto a steady beat grid |
+| `djai/remix.py` | the remix engine: structure, arrangement, balance, DJ intro/outro |
 | `djai/voice.py` | voice changer: pitch and formants, auto-tune, harmonies, vocoder, robot, whisper... |
 | `djai/instruments.py` | 46 synthesised instruments and the beat-locked step sequencer |
 | `djai/genres.py` | the 43 genre presets and genre mash-ups |
@@ -182,4 +189,12 @@ effects and feed them back with `--preset`.
 | `packaging/` | icon and PyInstaller recipe for the desktop builds |
 | `djai/cli.py` | `djai` command |
 
-Run the tests with `pytest` (no network or keys needed; a test song is synthesised).
+## Credits
+
+Vocal splitting: UVR-MDX-NET Voc FT (Ultimate Vocal Remover project). Drum and bass splitting:
+KUIELab MDX-Net. Beat tracking: [Beat This!](https://github.com/CPJKU/beat_this) (CPJKU), ONNX
+export from beat_this_cpp. Time-stretching: Rubber Band, through Spotify's Pedalboard (GPLv3).
+The models are downloaded from their publishers, not shipped with the app; check their terms, and
+Pedalboard's licence, before distributing or selling a packaged build.
+
+Run the tests with `pytest -n 4` (no network or keys needed; a test song is synthesised).

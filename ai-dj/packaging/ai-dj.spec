@@ -4,14 +4,16 @@
 
 import sys
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules, copy_metadata
 
 datas = collect_data_files("djai")
 datas += collect_data_files("librosa")
 datas += collect_data_files("imageio_ffmpeg")
 datas += copy_metadata("librosa") + copy_metadata("imageio_ffmpeg")
 
-hiddenimports = collect_submodules("librosa") + collect_submodules("djai")
+binaries = collect_dynamic_libs("onnxruntime") + collect_dynamic_libs("pedalboard")
+
+hiddenimports = collect_submodules("librosa") + collect_submodules("djai") + collect_submodules("pedalboard")
 hiddenimports += ["sklearn.utils._typedefs", "sklearn.neighbors._partition_nodes"]
 
 excludes = ["torch", "transformers", "tensorflow", "matplotlib", "IPython", "pytest", "tkinter"]
@@ -23,6 +25,7 @@ icon = {"win32": "icon.ico", "darwin": "icon.icns"}.get(sys.platform, "icon.png"
 a = Analysis(
     ["launch.py"],
     pathex=[".."],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     excludes=excludes,

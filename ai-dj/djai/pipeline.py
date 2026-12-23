@@ -1,15 +1,13 @@
 """The transform pipeline: song in -> analysed -> split into stems -> re-timed -> re-styled -> mastered song out.
 
 Order of work:
-  1. analyse tempo, key and chords
+  1. analyse tempo, beats, key and chords
   2. remix type (slowed + reverb, nightcore, karaoke ...) and speed/pitch "varispeed"
   3. tempo for the genre, key change
-  4. split the song into vocals / drums / bass / other and set their levels
-  5. time-stretch; the vocals get their own pass so they can be re-voiced (voice.py)
-  6. play the genre's instrument parts (plus your own) on the song's beat and chords,
-     with optional build-ups before drops
-  7. optional mash-up with a second song, matched to this one's tempo and key
-  8. genre sound, effects, mix controls, DJ intro/outro, AI rendition, mastering
+  4. with a genre or added parts: rebuild the song around its vocals (remix.py)
+     otherwise: just change speed/key/stem levels/voice
+  5. optional mash-up with a second song, matched to this one's tempo and key
+  6. genre sound, effects, mix controls, AI rendition, mastering
 """
 
 from __future__ import annotations
@@ -21,11 +19,12 @@ from typing import Callable
 import numpy as np
 
 from . import effects as fx
-from .analysis import Analysis, analyze, retime
+from . import remix
+from .analysis import Analysis, analyze, refine_with_stems, retime
 from .audio import SR, fit_length
 from .genres import Genre, fuse
 from .genres import get as get_genre
-from .instruments import Layer, bar_energy, render_layers, role, step_grid
+from .instruments import Layer, render_layers, step_grid
 from .voice import VoiceOptions
 
 MAX_RATE_CHANGE = 1.35  # beyond this, automatic genre tempo changes start to sound processed
@@ -65,8 +64,8 @@ MODES: dict[str, Mode] = {
                      effects=(("reverb", 0.3),)),
     "drumless": Mode("Drumless", "The song without its drums.", stems={"drums": 0.0}),
     "bassless": Mode("No bass", "The song without its bass line.", stems={"bass": 0.0}),
-    "extended": Mode("Extended DJ mix", "Adds 8-bar drum intro and outro, so DJs can mix in and out.",
-                     intro_bars=8, outro_bars=8),
+    "extended": Mode("Extended DJ mix", "Adds an intro and outro made from the song's own music with the beat building up, so DJs can mix in and out.",
+                     intro_bars=16, outro_bars=16),
     "stutter": Mode("Glitch / stutter", "Beat-repeat glitches at the end of phrases.", stutter=4),
     "tape_stop": Mode("Tape stop ending", "Ends like a turntable being switched off.", tape_stop=True),
     "reverse": Mode("Reversed", "The whole song backwards.", reverse=True),
@@ -156,7 +155,7 @@ class TransformOptions:
     # the original recording
     voice: VoiceOptions | None = None
     stems: dict[str, float] = field(default_factory=dict)  # vocals/drums/bass/other gain overrides
-    separation: str = "auto"  # auto | fast | demucs
+    separation: str = "auto"  # auto | neural | fast | demucs
     remove_drums: bool = False
     # mash-up with a second song
     mashup: np.ndarray | None = None
@@ -172,7 +171,7 @@ class TransformOptions:
     fade_in: float = 0.01
     fade_out: float = 0.5
     # arrangement
-    intro_bars: int = 0  # DJ drum intro
+    intro_bars: int = 0  # DJ intro built from the song's own music
     outro_bars: int = 0
     stutter: int = 0  # beat-repeat every N bars (0 = off)
     tape_stop: bool = False
@@ -204,16 +203,25 @@ class TransformResult:
 
 
 def choose_rate(bpm: float, lo: float, hi: float) -> tuple[float, float]:
-    """Pick (rate, beat_mult) that brings `bpm` into [lo, hi] with the smallest stretch.
+    """Pick (rate, beat_mult) that brings `bpm` into [lo, hi]. The singer moves by `rate` too.
 
     beat_mult lets a 64 BPM ballad count as 128 (double time) instead of being sped up 2x.
+    Aims for the middle of the range when that's close: at the very edge of a genre's tempo the
+    vocal barely changes and the remix feels like a slow song with fast drums on it. For the same
+    reason a double-time reading that would also slow the singer down (or a half-time one that
+    would speed them up) only wins when nothing else is near.
     """
+    centre = math.sqrt(lo * hi)
     best = (math.inf, 1.0, 1.0)
     for mult in (1.0, 2.0, 0.5):
         eff = bpm * mult
         target = min(max(eff, lo), hi)
+        cost = abs(math.log(target / eff)) + (0.0 if mult == 1.0 else 0.04)
+        if not lo <= eff <= hi and abs(math.log(centre / eff)) < 0.16:
+            target = centre
         rate = target / eff
-        cost = abs(math.log(rate)) + (0.0 if mult == 1.0 else 0.04)
+        if (mult == 2.0 and rate < 0.97) or (mult == 0.5 and rate > 1.03):
+            cost += 0.15
         if cost < best[0]:
             best = (cost, rate, mult)
     _, rate, mult = best
@@ -243,50 +251,6 @@ def _key_distance(src_root: int, src_mode: str, dst_root: int, dst_mode: str) ->
     return d - 12 if d > 6 else d
 
 
-def _bar_len(a: Analysis) -> float:
-    return 4 * 60.0 / max(a.bpm, 1)
-
-
-def _grid_analysis(a: Analysis, bars: int, chord_from: int) -> Analysis:
-    """A steady beat grid of `bars` bars at the song's tempo, starting at t=0 (for intros/outros)."""
-    beat = 60.0 / max(a.bpm, 1)
-    beats = np.arange(bars * 4 + 1) * beat
-    chord = a.chords[chord_from] if a.chords else None
-    return Analysis(bpm=a.bpm, beats=beats, downbeat=0, key_root=a.key_root, mode=a.mode,
-                    chords=[chord] * bars if chord else [], duration=beats[-1])
-
-
-DEFAULT_DJ_KIT = [
-    Layer("kick", "X...X...X...X...", follow_energy=False),
-    Layer("openhat", "..x...x...x...x.", gain_db=-12, follow_energy=False),
-    Layer("clap", "....x.......x...", gain_db=-8, follow_energy=False),
-]
-
-
-def _dj_section(a: Analysis, g: Genre | None, bars: int, sr: int, level: float, chord_from: int) -> np.ndarray:
-    kit = [replace(l, follow_energy=False, bars=None) for l in (g.layers if g else []) if role(l.sound) == "drums" and l.sound != "crash"]
-    kit = kit or DEFAULT_DJ_KIT
-    grid = _grid_analysis(a, bars, chord_from)
-    n = int(grid.duration * sr)
-    out, _ = render_layers(kit, grid, sr, n, swing=g.swing if g else 0.0, shuffle=g.shuffle if g else 0.0)
-    rms = np.sqrt(np.mean(out ** 2)) + 1e-9
-    return out * (level / rms)
-
-
-def _build_layers(energy: np.ndarray, n_bars: int) -> list[Layer]:
-    """Build-ups: in the bar before each big jump in energy, a snare roll + riser, then an impact."""
-    drops = [i for i in range(1, min(len(energy), n_bars)) if energy[i] >= 0.6 and energy[i] - energy[i - 1] >= 0.25]
-    drops = [d for k, d in enumerate(drops) if k == 0 or d - drops[k - 1] >= 8]  # at most one per 8 bars
-    if not drops:
-        return []
-    pre = [d - 1 for d in drops]
-    return [
-        Layer("snareroll", "x...x...x.x.xxxx", gain_db=-10, follow_energy=False, bars=pre, name="build_roll"),
-        Layer("riser", "x...............", length=16, gain_db=-12, follow_energy=False, bars=pre, name="build_riser"),
-        Layer("impact", "X...............", gain_db=-8, follow_energy=False, bars=drops, name="build_impact"),
-    ]
-
-
 def _rms(x: np.ndarray) -> float:
     return float(np.sqrt(np.mean(x ** 2)) + 1e-9)
 
@@ -314,7 +278,21 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
         y = y[:, int(opts.start * sr) : int(opts.end * sr) if opts.end else None]
 
     say("analysing tempo, key and chords")
-    original = analyze(y, sr)
+    original = analyze(y, sr, say)
+
+    # ---- a genre or added parts means rebuilding the song around its vocals (remix.py)
+    parts = list(opts.add) + (list(opts.layers) if g is None and opts.layers else [])
+    intro, outro = opts.intro_bars or mode.intro_bars, opts.outro_bars or mode.outro_bars
+    rebuild = bool((g and intensity > 0) or parts or intro or outro) and len(original.bars()) >= 4
+    stems = None
+    if rebuild:
+        from . import stems as splitter
+
+        stems = splitter.separate(y, sr, method=opts.separation, progress=say)
+        say("reading the chords without the singing in the way")
+        original = refine_with_stems(original, stems, sr)
+        if original.meter == 3:
+            notes.append("this song sounds like it's in 3/4; the new parts are in 4/4, so they may not sit well")
 
     # ---- speed + pitch together (turntable style). Whole semitones so chords stay in tune.
     vs = int(round(opts.varispeed or mode.varispeed))
@@ -323,6 +301,8 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
         speed = 2 ** (vs / 12)
         say(f"varispeed {speed:.3f}x ({vs:+d} semitones)")
         y = fx.varispeed(y, sr, speed)
+        if stems:
+            stems = {k: fit_length(fx.varispeed(v, sr, speed), y.shape[1]) for k, v in stems.items()}
         current = retime(original, speed, vs)
         notes.append(f"{mode.label if mode.varispeed else 'varispeed'}: {speed:.2f}x speed, {vs:+d} semitones")
 
@@ -349,10 +329,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
     # ---- stem levels
     gains = {"vocals": 1.0, "drums": 1.0, "bass": 1.0, "other": 1.0}
     if g and intensity > 0:
-        k = min(1.0, intensity)
-        gains["drums"] = 1 + k * (g.original_drums - 1)
-        gains["other"] = gains["bass"] = 1 + k * (g.original_music - 1)
-        gains["vocals"] = 1 + k * (g.original_vocals - 1)
+        gains["vocals"] = 1 + min(1.0, intensity) * (g.original_vocals - 1)
     if opts.remove_drums:
         gains["drums"] = 0.0
     for name, v in mode.stems.items():
@@ -361,74 +338,52 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
     voice_opts = opts.voice if opts.voice and opts.voice.active else None
     if opts.voice and opts.voice.level != 1.0:
         gains["vocals"] *= opts.voice.level
-    lowcut = g.original_lowcut * min(1.0, intensity) if g else 0.0
 
-    need_split = any(abs(v - 1) > 1e-3 for v in gains.values()) or voice_opts is not None
-    stretch = abs(rate - 1) > 1e-3 or abs(semitones) > 1e-3
-    if need_split:
-        from .stems import separate
-
-        say("separating vocals, drums, bass and other instruments")
-        stems = separate(y, sr, method=opts.separation, progress=say)
-        changed = [f"{k} {v:.0%}" for k, v in gains.items() if abs(v - 1) > 1e-3]
-        if changed:
-            notes.append("original stems: " + ", ".join(changed))
-        vocals = stems["vocals"] * gains["vocals"]
-        music = sum(stems[k] * gains[k] for k in ("drums", "bass", "other"))
-    else:
-        vocals, music = None, y
-
-    if lowcut:
-        music = fx.highpass(music, sr, lowcut, order=2)
-    if stretch:
-        say(f"time-stretching x{rate:.3f}" + (f", shifting {semitones:+g} semitones" if semitones else ""))
-        music = fx.stretch_and_shift(music, sr, rate, semitones)
-        if vocals is not None and gains["vocals"] > 0:
-            vocals = fx.stretch_and_shift(vocals, sr, rate, semitones, formant=0 if semitones else None)
-    n = music.shape[1]
-    if vocals is not None:
-        vocals = fit_length(vocals, n)
-
-    # ---- new voice
-    if voice_opts and vocals is not None and gains["vocals"] > 0:
+    def revoice(vocals: np.ndarray, a: Analysis) -> np.ndarray:
         from . import voice as vc
 
         carrier = None
         if vc.PRESETS.get(voice_opts.preset, {}).get("effect") == "vocoder":
             carrier, _ = render_layers([Layer("supersaw", "X" * 16, notes="C", octave=3, length=1.2, follow_energy=False)],
-                                       final, sr, n)
+                                       a, sr, vocals.shape[1])
         say(f"re-voicing the vocals: {vc.PRESETS.get(voice_opts.preset, {}).get('label', voice_opts.preset)}")
-        vocals = vc.process(vocals, sr, final, voice_opts, carrier=carrier, progress=say)
         notes.append(f"voice: {voice_opts.preset}" + (f", auto-tune {voice_opts.autotune:.0%}" if voice_opts.autotune else "")
                      + (f", harmony {voice_opts.harmony}" if voice_opts.harmony != "none" else ""))
+        return vc.process(vocals, sr, a, voice_opts, carrier=carrier, progress=say)
 
-    # ---- new instrument parts
-    layers = (list(g.layers) if g and intensity > 0 else []) + list(opts.add)
-    if g is None and opts.layers:  # parts built from scratch, no genre
-        layers += list(opts.layers)
-    energy = bar_energy(music if vocals is None else music + vocals, sr, final)
-    if (opts.builds if opts.builds is not None else bool(g and g.builds)) and layers:
-        builds = _build_layers(energy, len(final.bars()))
-        if builds:
-            notes.append(f"build-ups before {len(builds[-1].bars)} drop(s)")
-        layers += builds
-    parts = np.zeros_like(music)
-    if layers:
-        say(f"playing {len(layers)} instrument parts: " + ", ".join(dict.fromkeys(l.name for l in layers)))
-        parts, hits = render_layers(
-            layers, final, sr, n,
-            swing=g.swing if g else 0.0, shuffle=g.shuffle if g else 0.0,
-            humanize=g.humanize if g else 0.0, energy=energy,
-        )
-        parts *= 10 ** ((g.instruments_db if g else 0.0) / 20)
-        # level the new parts against the song so they sit in, not on top
-        ref = music if vocals is None else music + vocals
-        parts *= min(4.0, 1.1 * _rms(ref) / _rms(parts)) * (intensity if g else 1.0)
-        kick_times = np.sort(np.concatenate([hits.get(k, np.array([])) for k in ("kick", "kick808", "hardkick")]))
-        if g and g.sidechain and len(kick_times):
-            music = fx.sidechain(music, sr, kick_times, depth=min(0.9, g.sidechain * intensity))
+    changed = [f"{k} {v:.0%}" for k, v in gains.items() if abs(v - 1) > 1e-3]
+    if changed:
+        notes.append("original stems: " + ", ".join(changed))
 
-    mix = music + parts + (vocals if vocals is not None else 0)
+    if rebuild:
+        style = g if g and intensity > 0 else Genre("custom", "", (0, 0), [], category="Custom")
+        builds = opts.builds if opts.builds is not None else style.builds
+        by_hand = {k for k in opts.stems if k in gains} | {k for k in mode.stems}
+        mix, final, _ = remix.build(
+            stems, sr, current, style, parts, rate=rate, beat_mult=beat_mult, semitones=semitones, gains=gains,
+            intensity=intensity if style is g else 1.0, builds=builds, intro=intro, outro=outro,
+            voice=revoice if voice_opts else None, overlay=style is not g, fixed=frozenset(by_hand), say=say, notes=notes)
+        if intro or outro:
+            notes.append(f"DJ intro {intro} bars, outro {outro} bars, made from the song's own music")
+    else:
+        vocals, music = None, y
+        if changed or voice_opts is not None:
+            from .stems import separate
+
+            stems = separate(y, sr, method=opts.separation, progress=say)
+            vocals = stems["vocals"] * gains["vocals"]
+            music = sum(stems[k] * gains[k] for k in ("drums", "bass", "other"))
+        if abs(rate - 1) > 1e-3 or abs(semitones) > 1e-3:
+            say(f"time-stretching x{rate:.3f}" + (f", shifting {semitones:+g} semitones" if semitones else ""))
+            music = fx.stretch_and_shift(music, sr, rate, semitones)
+            if vocals is not None and gains["vocals"] > 0:
+                vocals = fx.stretch_and_shift(vocals, sr, rate, semitones, formant=0 if semitones else None)
+        mix = music
+        if vocals is not None:
+            vocals = fit_length(vocals, music.shape[1])
+            if voice_opts and gains["vocals"] > 0:
+                vocals = fit_length(revoice(vocals, final), music.shape[1])
+            mix = music + vocals
 
     # ---- mash-up with a second song
     if opts.mashup is not None:
@@ -448,10 +403,6 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
             mix = fx.vinyl(fx.bitcrush(mix, sr, bits=12), sr, amount=min(1.0, g.lofi * k))
         if g.lowpass_hz:
             mix = fx.lowpass(mix, sr, g.lowpass_hz, order=2)
-        if g.delay:
-            mix = fx.delay(mix, sr, _dotted_eighth(final), mix=min(0.6, g.delay * k))
-        if g.reverb:
-            mix = fx.reverb(mix, sr, size=1.8, mix=min(0.6, g.reverb * k))
         if g.width != 1.0:
             mix = fx.stereo_width(mix, 1 + (g.width - 1) * k)
 
@@ -470,35 +421,6 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
     mix = fx.cut_filters(mix, sr, opts.low_cut, opts.high_cut)
     if opts.width != 1.0:
         mix = fx.stereo_width(mix, opts.width)
-
-    # ---- DJ intro / outro: drums-only bars, phrase-aligned with the song's downbeats
-    intro, outro = opts.intro_bars or mode.intro_bars, opts.outro_bars or mode.outro_bars
-    if (intro or outro) and final.bars():
-        level = 0.9 * _rms(mix)
-        bars = final.bars()
-        if intro:
-            say(f"adding a {intro}-bar DJ intro")
-            sec = _dj_section(final, g, intro, sr, level, 0)
-            first = int(bars[0][0] * sr)  # song's first downbeat lands right after the intro
-            pad = max(0, sec.shape[1] - first)
-            head = np.zeros((2, pad + mix.shape[1]), dtype=np.float32)
-            head[:, pad:] = mix
-            start = pad + first - sec.shape[1]
-            head[:, start : start + sec.shape[1]] += sec * np.linspace(0.3, 1, sec.shape[1])
-            mix = head
-        if outro:
-            say(f"adding a {outro}-bar DJ outro")
-            sec = _dj_section(final, g, outro, sr, level, len(final.chords) - 1 if final.chords else 0)
-            shift = mix.shape[1] - n  # samples added at the front by the intro
-            last = int(bars[-1][-1] * sr) + shift  # end of the song's last full bar
-            tail = np.zeros((2, last + sec.shape[1]), dtype=np.float32)
-            keep = min(mix.shape[1], tail.shape[1])
-            tail[:, :keep] = mix[:, :keep]
-            fade_len = min(int(2 * _bar_len(final) * sr), tail.shape[1] - last)
-            tail[:, last:] *= np.concatenate([np.linspace(1, 0, fade_len), np.zeros(tail.shape[1] - last - fade_len)])
-            tail[:, last:] += sec * np.linspace(1, 0.4, sec.shape[1])
-            mix = tail
-        notes.append(f"DJ intro {intro} bars, outro {outro} bars")
 
     # ---- generative AI pass
     if opts.ai_backend:
@@ -529,7 +451,7 @@ def _mashup(other: np.ndarray, sr: int, final: Analysis, opts: TransformOptions,
             notes: list[str], say) -> np.ndarray:
     """Fit a second song to this one's tempo, key and downbeat, and return the chosen part of it."""
     say("mash-up: analysing the second song")
-    b = analyze(other, sr)
+    b = analyze(other, sr, say)
     rate, mult = choose_rate(b.bpm, final.bpm, final.bpm)
     rate = final.bpm / (b.bpm * mult)  # exact, beyond choose_rate's safety clamp
     shift = _key_distance(b.key_root, b.mode, final.key_root, final.mode)
@@ -538,7 +460,7 @@ def _mashup(other: np.ndarray, sr: int, final: Analysis, opts: TransformOptions,
         from .stems import separate
 
         say(f"mash-up: separating the second song's {part}")
-        s = separate(other, sr, method=opts.separation)
+        s = separate(other, sr, method=opts.separation, progress=say)
         other = {"vocals": s["vocals"], "drums": s["drums"],
                  "instrumental": s["drums"] + s["bass"] + s["other"]}.get(part, other)
     say(f"mash-up: {b.bpm:.0f} -> {final.bpm:.0f} BPM, {shift:+d} semitones")

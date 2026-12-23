@@ -1,21 +1,24 @@
 """Split a song into stems: vocals, drums, bass and other (everything else).
 
-Two engines:
-  demucs - Meta's Demucs neural network (pip install demucs). Studio-grade separation; a
-           GPU makes it fast, a CPU takes about the length of the song.
-  fast   - built in, no extra installs. Combines harmonic/percussive separation, a bass
-           split and REPET-SIM (vocals are what doesn't repeat; backing tracks do), weighted
-           towards centre-panned sound. Good enough for re-styling and voice effects;
-           some bleed between stems is expected.
+Engines:
+  neural - MDX-Net networks run on the CPU with ONNX Runtime (models download on first use).
+           Clean, isolated vocals; this is what makes a remix sound like a remix.
+  demucs - Meta's Demucs, if you installed it yourself (pip install demucs).
+  fast   - signal processing only; no downloads, noticeable bleed. The offline fallback.
 """
 
 from __future__ import annotations
 
 from typing import Callable
 
+import hashlib
+from collections import OrderedDict
+
 import librosa
 import numpy as np
+from scipy import fft as sfft
 
+from . import models
 
 STEMS = ("vocals", "drums", "bass", "other")
 BASS_CUTOFF = 140.0
@@ -34,15 +37,106 @@ def demucs_available() -> bool:
 def separate(y: np.ndarray, sr: int, method: str = "auto", progress: Callable[[str], None] | None = None) -> dict[str, np.ndarray]:
     """Return {"vocals", "drums", "bass", "other"}, each stereo and the same length as y."""
     say = progress or (lambda m: None)
-    if method == "auto":
-        method = "demucs" if demucs_available() else "fast"
-    if method == "demucs":
-        say("separating vocals, drums, bass and instruments (Demucs)")
-        return _separate_demucs(y, sr)
-    if method != "fast":
+    if method not in ("auto", "neural", "demucs", "fast"):
         raise ValueError(f"unknown separation method '{method}'")
-    say("separating vocals, drums, bass and instruments")
-    return _separate_fast(y, sr)
+    key = f"{method}-{sr}-{hashlib.sha1(np.ascontiguousarray(y).tobytes()).hexdigest()}"
+    if key in _CACHE:
+        say("using the stems already separated for this song")
+        _CACHE.move_to_end(key)
+        return {k: v.astype(np.float32) / 32767 * peak for k, (v, peak) in _CACHE[key].items()}
+    out, cacheable = None, True
+    if method == "neural" or (method == "auto" and models.runtime_available()):
+        try:
+            out = _separate_neural(y, sr, say)
+        except Exception as e:
+            if method == "neural":
+                raise
+            say(f"neural separation unavailable ({e}); using the basic splitter, expect lower quality")
+            cacheable = False
+    if out is None and method == "demucs":
+        say("separating vocals, drums, bass and instruments (Demucs)")
+        out = _separate_demucs(y, sr)
+    if out is None:
+        say("separating vocals, drums, bass and instruments (basic splitter)")
+        out = _separate_fast(y, sr)
+    if cacheable:
+        packed = {}
+        for k, v in out.items():
+            peak = float(np.abs(v).max()) or 1.0
+            packed[k] = (np.round(v / peak * 32767).astype(np.int16), peak)
+        _CACHE[key] = packed
+        while len(_CACHE) > 2:
+            _CACHE.popitem(last=False)
+    return out
+
+
+_CACHE: OrderedDict = OrderedDict()  # the last two songs' stems, so tweaking a remix is quick
+
+
+# ---------------------------------------------------------------- neural (MDX-Net)
+
+NEURAL_SR = 44100
+# model: (n_fft, frequency bins, frames, output gain)
+_MDX = {"vocals": (7680, 3072, 256, 1.021), "drums": (4096, 2048, 128, 1.035), "bass": (16384, 2048, 256, 1.035)}
+
+
+def _mdx(y: np.ndarray, name: str, say) -> np.ndarray:
+    """Run one MDX-Net over the song in overlapping windows (cross-faded, so no seams)."""
+    n_fft, dim_f, dim_t, gain = _MDX[name]
+    hop, trim = 1024, n_fft // 2
+    sess = models.session(name, say)
+    size = hop * (dim_t - 1)
+    usable = size - 2 * trim
+    step = usable - 8192  # neighbours overlap a little and cross-fade
+    n = y.shape[1]
+    win = np.hanning(n_fft + 1)[:-1].astype(np.float32)
+    norm = np.zeros(size + n_fft, dtype=np.float32)
+    for t in range(dim_t):
+        norm[t * hop : t * hop + n_fft] += win ** 2
+    fade = np.ones(usable, dtype=np.float32)
+    ov = usable - step
+    fade[:ov] = np.linspace(0, 1, ov + 2)[1:-1]
+    fade[-ov:] = fade[:ov][::-1]
+    pad = np.pad(y, ((0, 0), (trim + ov, size + usable)))
+    out = np.zeros((2, n + ov + size + usable), dtype=np.float32)
+    weight = np.zeros(out.shape[1], dtype=np.float32)
+    starts = range(0, n + ov, step)
+    idx = np.arange(dim_t)[:, None] * hop + np.arange(n_fft)[None, :]
+    shown = -1
+    for i, s0 in enumerate(starts):
+        if (q := i * 4 // len(starts)) != shown:
+            shown = q
+            say(f"isolating the {name}: {q * 25}%")
+        chunk = pad[:, s0 : s0 + size]
+        framed = np.pad(chunk, ((0, 0), (trim, trim)), mode="reflect")[:, idx] * win  # 2, T, n_fft
+        X = sfft.rfft(framed, axis=-1, workers=-1)[:, :, :dim_f].transpose(0, 2, 1)
+        inp = np.stack([X[0].real, X[0].imag, X[1].real, X[1].imag])[None].astype(np.float32)
+        o = sess.run(None, {sess.get_inputs()[0].name: inp})[0][0]
+        Y = np.zeros((2, dim_t, n_fft // 2 + 1), dtype=np.complex64)
+        Y[0, :, :dim_f] = (o[0] + 1j * o[1]).T
+        Y[1, :, :dim_f] = (o[2] + 1j * o[3]).T
+        frames = sfft.irfft(Y, n=n_fft, axis=-1, workers=-1) * win
+        rec = np.zeros((2, size + n_fft), dtype=np.float32)
+        for t in range(dim_t):
+            rec[:, t * hop : t * hop + n_fft] += frames[:, t]
+        rec = (rec / np.maximum(norm, 1e-8))[:, trim : trim + size][:, trim : trim + usable]
+        out[:, s0 : s0 + usable] += rec * fade
+        weight[s0 : s0 + usable] += fade
+    return (out / np.maximum(weight, 1e-6))[:, ov : ov + n] * gain
+
+
+def _separate_neural(y: np.ndarray, sr: int, say) -> dict[str, np.ndarray]:
+    src = y if sr == NEURAL_SR else librosa.resample(y, orig_sr=sr, target_sr=NEURAL_SR)
+    peak = float(np.abs(src).max()) or 1.0
+    src = src / peak
+    vocals = _mdx(src, "vocals", say)
+    backing = src - vocals
+    drums = _mdx(backing, "drums", say)
+    bass = _mdx(backing, "bass", say)
+    out = {"vocals": vocals, "drums": drums, "bass": bass, "other": backing - drums - bass}
+    if sr != NEURAL_SR:
+        out = {k: librosa.util.fix_length(librosa.resample(v, orig_sr=NEURAL_SR, target_sr=sr), size=y.shape[1]) for k, v in out.items()}
+    return {k: (v * peak).astype(np.float32) for k, v in out.items()}
 
 
 # ---------------------------------------------------------------- fast (built in)

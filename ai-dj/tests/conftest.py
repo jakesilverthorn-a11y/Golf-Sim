@@ -3,6 +3,8 @@ import sys
 
 import pytest
 
+os.environ["DJAI_NO_MODELS"] = "1"  # tests run offline, with the signal-processing fallbacks
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 

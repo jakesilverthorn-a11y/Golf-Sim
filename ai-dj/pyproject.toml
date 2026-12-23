@@ -17,12 +17,14 @@ dependencies = [
   "pydantic>=2",
   "anthropic",
   "imageio-ffmpeg",
+  "onnxruntime>=1.17",
+  "pedalboard>=0.9.6",
 ]
 
 [project.optional-dependencies]
 desktop = ["pywebview>=5", "imageio-ffmpeg"]
 local-ai = ["torch", "transformers>=4.40"]
-dev = ["pytest"]
+dev = ["pytest", "pytest-xdist"]
 
 [project.scripts]
 djai = "djai.cli:main"

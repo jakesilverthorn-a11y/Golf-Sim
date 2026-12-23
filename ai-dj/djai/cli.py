@@ -199,8 +199,8 @@ def main(argv=None) -> None:
     st = t.add_argument_group("stems & mash-up")
     st.add_argument("--stem", action="append", default=[], metavar="NAME=GAIN",
                     help="level of the song's own vocals/drums/bass/other, e.g. --stem drums=0 --stem bass=1.5")
-    st.add_argument("--separation", default="auto", choices=["auto", "fast", "demucs"],
-                    help="stem splitter: fast (built in) or demucs (better, pip install demucs)")
+    st.add_argument("--separation", default="auto", choices=["auto", "neural", "fast", "demucs"],
+                    help="stem splitter: neural (default; downloads its models once), fast (offline, rough) or demucs (pip install demucs)")
     st.add_argument("--mashup", metavar="SONG", help="mash up with a second song (matched to tempo and key)")
     st.add_argument("--mashup-part", default="vocals", choices=["vocals", "instrumental", "drums", "full"])
     st.add_argument("--mashup-level", type=float, default=1.0)

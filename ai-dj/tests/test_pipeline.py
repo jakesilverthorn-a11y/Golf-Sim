@@ -12,7 +12,9 @@ SR = 44100
     (126, 124, 130, 1.0, 1.0),     # already in range
     (100, 124, 130, 1.24, 1.0),    # speed up
     (64, 124, 130, 1.0, 2.0),      # ballad counted in double time, not sped up 2x
-    (60, 124, 130, 124 / 120, 2.0),
+    (60, 124, 130, 126.96 / 120, 2.0),  # aims for the middle of the range
+    (115.8, 126, 130, 127.98 / 115.8, 1.0),
+    (115.8, 170, 176, 1.35, 1.0),  # never faster drums over a slowed-down singer
     (170, 84, 96, 1.0, 0.5),       # drum & bass tempo felt as half time
 ])
 def test_choose_rate(bpm, lo, hi, expect_rate, expect_mult):
