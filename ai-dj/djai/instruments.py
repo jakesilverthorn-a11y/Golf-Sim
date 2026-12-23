@@ -13,7 +13,7 @@ import numpy as np
 from scipy import signal
 
 from .analysis import Analysis, Chord
-from .effects import pan as pan_mono
+
 
 # ---------------------------------------------------------------- helpers
 
@@ -214,7 +214,7 @@ def supersaw(sr, freqs, dur):
     for f in freqs:
         for det in (-0.12, -0.05, 0.0, 0.05, 0.12):
             out += _saw(f * 2 ** (det / 12), n, sr, phase=np.random.default_rng(int(f)).uniform(0, 6))
-    out = _filt(out, sr, "lowpass", 5000)
+    out = _filt(out, sr, "lowpass", 9000)
     return (out * _env(n, sr, 0.005, 0.2, 0.5, 0.05) / (5 * len(freqs)) ** 0.5).astype(np.float32)
 
 
@@ -665,6 +665,21 @@ def bar_energy(y: np.ndarray, sr: int, analysis: Analysis) -> np.ndarray:
     return vals / (med + 1e-9)
 
 
+WIDE = {"supersaw", "pad", "strings", "choir", "pluck", "lead", "organ", "brass", "rhodes", "piano"}
+
+
+def render_note(sound: str, sr: int, freqs: tuple[float, ...], dur: float) -> np.ndarray:
+    """One note in stereo. Wide sounds are played twice, a few cents apart, one for each ear."""
+    ms = max(10, int(round(dur * 100)) * 10)
+    if sound not in WIDE:
+        x = _render_voice(sound, sr, tuple(round(f, 2) for f in freqs), ms)
+        return np.stack([x, x]) * 0.7071
+    cents = 3 if sound in ("piano", "rhodes", "pluck") else 6
+    left, right = (_render_voice(sound, sr, tuple(round(f * 2 ** (c / 1200), 2) for f in freqs), ms) for c in (-cents, cents))
+    k = min(len(left), len(right))
+    return np.stack([left[:k], right[:k]]) * 0.7071
+
+
 def render_layers(layers: list[Layer], analysis: Analysis, sr: int, n_samples: int, swing: float = 0.0,
                   shuffle: float = 0.0, humanize: float = 0.0, energy: np.ndarray | None = None,
                   energy_threshold: float = 0.45) -> tuple[np.ndarray, dict[str, np.ndarray]]:
@@ -675,7 +690,7 @@ def render_layers(layers: list[Layer], analysis: Analysis, sr: int, n_samples: i
     bars = analysis.bars()
     chords = analysis.chords or [Chord(analysis.key_root, "maj" if analysis.mode == "major" else "min")]
     for layer in layers:
-        mono = np.zeros(n_samples, dtype=np.float32)
+        part = np.zeros((2, n_samples), dtype=np.float32)
         times: list[float] = []
         loop_bars = len(layer.pattern) // 16
         only = set(layer.bars) if layer.bars is not None else None
@@ -705,11 +720,11 @@ def render_layers(layers: list[Layer], analysis: Analysis, sr: int, n_samples: i
                     dur = step_dur * layer.length
                 hit_no += 1
                 vel = _VEL[ch] * (1 + rng.normal(0, 0.05 * humanize) if humanize else 1.0)
-                freqs = tuple(round(f, 2) for f in freqs)
-                note = _render_voice(layer.sound, sr, freqs, max(10, int(round(dur * 100)) * 10))
-                end = min(n_samples, start + len(note))
-                mono[start:end] += vel * note[: end - start]
+                note = render_note(layer.sound, sr, freqs, dur)
+                end = min(n_samples, start + note.shape[1])
+                part[:, start:end] += vel * note[:, : end - start]
                 times.append(t)
-        mix += pan_mono(mono * 10 ** (layer.gain_db / 20), layer.pan)
+        angle = (layer.pan + 1) * np.pi / 4  # equal power: centre leaves the sound as it is
+        mix += part * (np.array([[np.cos(angle)], [np.sin(angle)]], dtype=np.float32) * 2 ** 0.5 * 10 ** (layer.gain_db / 20))
         hits[layer.name] = np.array(times)
     return mix, {k: np.array(v) for k, v in hits.items()}

@@ -77,10 +77,11 @@ _CACHE: OrderedDict = OrderedDict()  # the last two songs' stems, so tweaking a 
 
 NEURAL_SR = 44100
 # model: (n_fft, frequency bins, frames, output gain)
-_MDX = {"vocals": (7680, 3072, 256, 1.021), "drums": (4096, 2048, 128, 1.035), "bass": (16384, 2048, 256, 1.035)}
+_MDX = {"vocals": (7680, 3072, 256, 1.021), "drums": (4096, 2048, 128, 1.035), "bass": (16384, 2048, 256, 1.035),
+        "dry": (6144, 3072, 512, 1.035)}
 
 
-def _mdx(y: np.ndarray, name: str, say) -> np.ndarray:
+def _mdx(y: np.ndarray, name: str, say, what: str = "") -> np.ndarray:
     """Run one MDX-Net over the song in overlapping windows (cross-faded, so no seams)."""
     n_fft, dim_f, dim_t, gain = _MDX[name]
     hop, trim = 1024, n_fft // 2
@@ -106,7 +107,7 @@ def _mdx(y: np.ndarray, name: str, say) -> np.ndarray:
     for i, s0 in enumerate(starts):
         if (q := i * 4 // len(starts)) != shown:
             shown = q
-            say(f"isolating the {name}: {q * 25}%")
+            say(f"{what or 'isolating the ' + name}: {q * 25}%")
         chunk = pad[:, s0 : s0 + size]
         framed = np.pad(chunk, ((0, 0), (trim, trim)), mode="reflect")[:, idx] * win  # 2, T, n_fft
         X = sfft.rfft(framed, axis=-1, workers=-1)[:, :, :dim_f].transpose(0, 2, 1)
@@ -123,6 +124,34 @@ def _mdx(y: np.ndarray, name: str, say) -> np.ndarray:
         out[:, s0 : s0 + usable] += rec * fade
         weight[s0 : s0 + usable] += fade
     return (out / np.maximum(weight, 1e-6))[:, ov : ov + n] * gain
+
+
+def dry_vocal(v: np.ndarray, sr: int, say=lambda m: None) -> np.ndarray | None:
+    """The voice without the echo of the room it was recorded or mixed in, or None if unavailable.
+
+    Records often have seconds of reverb baked into the singing. Under a new beat that reads as a
+    singer at the far end of a hall; remixers start from the dry studio vocal, so get close to one.
+    """
+    if not models.runtime_available() or np.abs(v).max() < 1e-3:
+        return None
+    key = f"dry-{sr}-{hashlib.sha1(np.ascontiguousarray(v).tobytes()).hexdigest()}"
+    if key not in _DRY:
+        try:
+            src = v if sr == NEURAL_SR else librosa.resample(v, orig_sr=sr, target_sr=NEURAL_SR)
+            peak = float(np.abs(src).max())
+            room = _mdx(src / peak, "dry", say, "bringing the singer closer (removing room echo)") * peak
+            if sr != NEURAL_SR:
+                room = librosa.util.fix_length(librosa.resample(room, orig_sr=NEURAL_SR, target_sr=sr), size=v.shape[1])
+        except Exception as e:
+            say(f"could not remove the room echo ({e})")
+            return None
+        _DRY[key] = (v - room).astype(np.float32)
+        while len(_DRY) > 2:
+            _DRY.popitem(last=False)
+    return _DRY[key].copy()
+
+
+_DRY: OrderedDict = OrderedDict()
 
 
 def _separate_neural(y: np.ndarray, sr: int, say) -> dict[str, np.ndarray]:

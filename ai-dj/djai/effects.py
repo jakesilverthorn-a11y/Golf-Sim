@@ -286,9 +286,9 @@ def compress(y: np.ndarray, sr: int, threshold_db: float = -18.0, ratio: float =
     return (y * gain * makeup).astype(np.float32)
 
 
-def master(y: np.ndarray, sr: int, target_rms_db: float = -14.0, ceiling: float = 0.97) -> np.ndarray:
+def master(y: np.ndarray, sr: int, target_rms_db: float = -14.0, ceiling: float = 0.97, glue: float = 2.0) -> np.ndarray:
     """Glue-compress, level to a target loudness, then soft-limit under `ceiling`."""
-    y = compress(y, sr, threshold_db=-20, ratio=2.0)
+    y = compress(y, sr, threshold_db=-20, ratio=glue)
     rms = np.sqrt(np.mean(y ** 2)) + 1e-9
     y = y * (10 ** (target_rms_db / 20) / rms)
     # soft knee limiter: linear below 0.7*ceiling, tanh above

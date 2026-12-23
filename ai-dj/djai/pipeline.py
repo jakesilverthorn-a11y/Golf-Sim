@@ -153,6 +153,7 @@ class TransformOptions:
     swing: float | None = None
     builds: bool | None = None  # snare roll + riser + impact before big drops (None = genre default)
     # the original recording
+    closeness: float = 0.75  # how near the singer sounds: 1 = right at your ear, 0 = as far off as the record
     voice: VoiceOptions | None = None
     stems: dict[str, float] = field(default_factory=dict)  # vocals/drums/bass/other gain overrides
     separation: str = "auto"  # auto | neural | fast | demucs
@@ -291,6 +292,12 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
         stems = splitter.separate(y, sr, method=opts.separation, progress=say)
         say("reading the chords without the singing in the way")
         original = refine_with_stems(original, stems, sr)
+        if opts.closeness > 0 and opts.stems.get("vocals", 1.0) > 0 and mode.stems.get("vocals", 1.0) > 0:
+            dry = splitter.dry_vocal(stems["vocals"], sr, say)
+            if dry is not None:
+                room = stems["vocals"] - dry
+                stems["vocals"] = dry + room * (1 - min(1.0, opts.closeness * 1.2)) ** 1.5
+                notes.append("took the room echo off the singer")
         if original.meter == 3:
             notes.append("this song sounds like it's in 3/4; the new parts are in 4/4, so they may not sit well")
 
@@ -362,7 +369,8 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
         mix, final, _ = remix.build(
             stems, sr, current, style, parts, rate=rate, beat_mult=beat_mult, semitones=semitones, gains=gains,
             intensity=intensity if style is g else 1.0, builds=builds, intro=intro, outro=outro,
-            voice=revoice if voice_opts else None, overlay=style is not g, fixed=frozenset(by_hand), say=say, notes=notes)
+            voice=revoice if voice_opts else None, overlay=style is not g,
+            closeness=min(1.0, max(0.0, opts.closeness)), fixed=frozenset(by_hand), say=say, notes=notes)
         if intro or outro:
             notes.append(f"DJ intro {intro} bars, outro {outro} bars, made from the song's own music")
     else:
@@ -443,7 +451,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
 
     say("mastering")
     mix = fx.fade(mix, sr, fade_in=opts.fade_in, fade_out=opts.fade_out)
-    out = fx.master(mix, sr, target_rms_db=opts.loudness)
+    out = fx.master(mix, sr, target_rms_db=opts.loudness, glue=1.25 if rebuild else 2.0)  # a remix's own dynamics are deliberate
     return TransformResult(audio=out, sr=sr, original=original, final=final, rate=rate, notes=notes)
 
 

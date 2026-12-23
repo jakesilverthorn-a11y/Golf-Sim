@@ -65,7 +65,7 @@ def song40():
     return _song()
 
 
-def _build(song40, **kw):
+def _build(song40, genre="country", **kw):
     stems, a = song40
     seen = {}
 
@@ -73,7 +73,7 @@ def _build(song40, **kw):
         seen["vocals"], seen["a"] = v, an
         return v
 
-    mix, final, secs = remix.build({k: v.copy() for k, v in stems.items()}, SR, a, genres.get("edm"), [], rate=1.1,
+    mix, final, secs = remix.build({k: v.copy() for k, v in stems.items()}, SR, a, genres.get(genre), [], rate=1.1,
                                    beat_mult=1.0, builds=True, voice=spy, **kw)
     return mix, final, secs, seen
 
@@ -98,14 +98,62 @@ def test_arrangement_follows_the_song(song40):
 
 
 def test_extended_intro_leads_into_the_singing_without_dropping_the_beat(song40):
-    _, final, secs, _ = _build(song40, intro=16, outro=8)
+    _, final, secs, _ = _build(song40, "country", intro=16, outro=8)
     level = [s.level for s in secs for _ in range(s.start, s.end)]
     assert len(level) == len(final.bars()) == 16 + 32 + 8  # the old 8-bar intro became the new one's bed
     assert min(level[:24]) >= 1 and min(level[16:24]) >= 2
-    mix, final, _, _ = _build(song40, intro=16, outro=8)
+
+
+def _loud(x, bars, lo, hi):
+    return 10 * np.log10(np.mean(x[:, int(bars[lo][0] * SR) : int(bars[hi - 1][-1] * SR)] ** 2))
+
+
+def test_dance_remix_has_sung_breakdowns_and_bigger_instrumental_drops(song40):
+    mix, final, secs, _ = _build(song40, "edm", intro=16, outro=8)
     bars = final.bars()
-    kicks = [np.abs(mix[0, int(b[0] * SR) : int(b[0] * SR) + 4000]).max() for b in bars[8:24]]
-    assert min(kicks) > 0.05
+    kinds = [s.kind for s in secs]
+    assert "break" in kinds and "drop" in kinds
+    assert kinds.index("drop") == kinds.index("break") + 1  # a breakdown is answered by a drop
+    assert min(s.level for s in secs) >= 1  # the song's old slow intro doesn't come back
+    brk, drop = (next(s for s in secs if s.kind == k) for k in ("break", "drop"))
+    assert brk.build
+    assert _loud(mix, bars, drop.start, drop.end) > _loud(mix, bars, brk.start, brk.end) + 2.5
+
+
+def test_form_is_whole_phrases_and_drops_are_not_sung():
+    S = remix.Section
+    plan = [S(0, 8, 0), S(8, 24, 2), S(24, 40, 3), S(40, 56, 2), S(56, 72, 3), S(72, 75, 1)]
+    f = remix.make_form(plan, 7, 75, 16, 16, True, 16, {24: 28})
+    assert all((s.end - s.start) % 4 == 0 for s in f.sections)
+    assert len(f.order) == len(f.sung) == f.sections[-1].end
+    drop = next(s for s in f.sections if s.kind == "drop")
+    assert f.order[drop.start : drop.start + 8] == [28, 29, 30, 31] * 2
+    assert not any(f.sung[drop.start : drop.end]) and not any(f.sung[:16])
+    assert f.order[16] == 8 and f.sung[16]  # the verse follows the intro directly
+
+
+def test_drop_lead_is_the_sung_melody():
+    beats = np.arange(17) * 0.5
+    a = Analysis(bpm=120, beats=beats, downbeat=0, key_root=0, mode="major", chords=[Chord(0, "maj")] * 4, duration=8.5)
+    t = np.arange(int(8.5 * SR)) / SR
+    hz = np.where((t % 2) < 1, 261.63, 329.63)  # C then E in every bar
+    ph = 2 * np.pi * np.cumsum(hz) / SR
+    v = sum(np.sin(k * ph) / k for k in (1, 2, 3)) * 0.2
+    hooks, melody = remix.find_hooks(np.stack([v, v]).astype(np.float32), SR, a, [remix.Section(0, 4, 3)])
+    assert hooks == {0: 0}
+    assert {n[2] for b in range(4) for n in melody[b]} == {60, 64}
+
+
+def test_vocal_is_evened_out_and_the_echo_ducks():
+    t = np.arange(SR * 6) / SR
+    level = np.where(t < 3, 0.08, 0.3)
+    v = np.stack([level * np.sin(2 * np.pi * 300 * t) * (np.sin(2 * np.pi * 2 * t) > -0.5)] * 2).astype(np.float32)
+    out = remix._level_vocal(v, SR)
+    db = lambda x: 10 * np.log10(np.mean(x ** 2))  # noqa: E731
+    before, after = (db(x[:, 4 * SR :]) - db(x[:, SR : 2 * SR]) for x in (v, out))
+    assert after < 0.75 * before
+    a = Analysis(bpm=120, beats=np.arange(12) * 0.5, downbeat=0, key_root=0, mode="major", chords=[], duration=6)
+    assert db(remix._vocal_space(out, SR, a, 0.25, [])) < db(out) - 10
 
 
 def test_chords_do_not_flicker():

@@ -16,6 +16,7 @@ MODELS: dict[str, tuple[str, str, int]] = {
     "vocals": (_UVR + "UVR-MDX-NET-Voc_FT.onnx", "534b2070fcc7df514b13ef660dc8cbb328679c2374d04354a5c42bb14ecce111", 66762490),
     "drums": (_UVR + "kuielab_b_drums.onnx", "a6fecee758059b33ed99f6dabba297439b3e7cacfac4b1097bd324aff8052208", 21930313),
     "bass": (_UVR + "kuielab_b_bass.onnx", "b4b7080fe501d0bece62076c5d4eda4d6590c5207ed78ec84a57bac0740a061d", 29703204),
+    "dry": (_UVR + "Reverb_HQ_By_FoxJoy.onnx", "233bb5c6aaa365e568659a0a81211746fa881f8f47f82d9e864fce1f7692db80", 66780123),
     "beats": ("https://raw.githubusercontent.com/mosynthkey/beat_this_cpp/07ab790a9ec2eda8093d52d249e3ec4f0510ee72/onnx/beat_this.onnx",
               "c5c1466e08abdb03fdeb50668a06f244b787d564c212490482231a9cfbe9ccbd", 83077778),
 }

@@ -28,7 +28,9 @@ combination, and click **Use these settings** on any result to go back to it.
 
 1. **Listen.** A neural network finds the beats and bar lines; the key and the chord of every
    bar are read from the instruments, without the singing in the way.
-2. **Split.** Neural networks separate the song into vocals, drums, bass and everything else.
+2. **Split.** Neural networks separate the song into vocals, drums, bass and everything else,
+   and take the recorded room echo off the voice so the singer is close, not at the far end of a
+   hall (*Closeness* in the app, `--closeness`).
 3. **Re-time.** Each genre has a natural tempo range (EDM 124-130, country 88-118...). Every
    part of the song, *the singer included*, goes through one beat-accurate time map onto a
    perfectly steady grid at the new tempo, so nothing drifts apart. Pitch stays put.
@@ -37,6 +39,10 @@ combination, and click **Use these settings** on any result to go back to it.
    sections. New drums and bass *replace* the originals; the song's other instruments sit
    underneath as colour. Levels are set around the vocal. An extended DJ mix gets an intro and
    outro made from the song's own music, with the beat carrying straight into the first verse.
+   Electronic genres get the shape club remixes of songs use: verses over a stripped groove, the
+   chorus sung over a breakdown that builds, then an instrumental drop whose lead plays the
+   singer's own chorus melody; the last chorus has everything at once. Synths replace the
+   original band there, and breakdowns are held back so the drops hit.
 5. **Re-voice.** The vocals can be pitch-shifted with or without their formants, auto-tuned
    to the song's key, harmonised in key, vocoded against the chords, and more.
 6. **Colour.** Genre effects: sidechain pumping for EDM, vinyl crackle for lo-fi, slap-back
@@ -153,7 +159,7 @@ effects and feed them back with `--preset`.
   fiddles and pedal steel), use the MusicGen pass.
 - The voice changer transforms the singer's own voice (pitch, character, tuning,
   harmonies, effects). It does not imitate other real singers.
-- The first song you process downloads about 200 MB of models (once). Splitting a 4-minute song
+- The first song you process downloads about 270 MB of models (once). Splitting a 4-minute song
   then takes a few minutes on an ordinary computer; the last two songs are remembered while
   the app is open, so trying more remixes of them is much quicker.
 - Offline before that download, or with "Quick but rough" (`--separation fast`), a simpler
@@ -192,7 +198,7 @@ effects and feed them back with `--preset`.
 ## Credits
 
 Vocal splitting: UVR-MDX-NET Voc FT (Ultimate Vocal Remover project). Drum and bass splitting:
-KUIELab MDX-Net. Beat tracking: [Beat This!](https://github.com/CPJKU/beat_this) (CPJKU), ONNX
+KUIELab MDX-Net. Echo removal: Reverb HQ by FoxJoy. Beat tracking: [Beat This!](https://github.com/CPJKU/beat_this) (CPJKU), ONNX
 export from beat_this_cpp. Time-stretching: Rubber Band, through Spotify's Pedalboard (GPLv3).
 The models are downloaded from their publishers, not shipped with the app; check their terms, and
 Pedalboard's licence, before distributing or selling a packaged build.
