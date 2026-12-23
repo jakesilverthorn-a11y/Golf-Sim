@@ -146,7 +146,8 @@ def main(argv: list[str] | None = None) -> int:
         "AI DJ", f"http://127.0.0.1:{port}/", js_api=api,
         width=1180, height=860, min_size=(760, 560), background_color="#0f1115",
     )
-    icon = os.path.join(os.path.dirname(__file__), "static", "icon.png")
+    # Windows only accepts .ico window icons (a PNG crashes the window at startup)
+    icon = os.path.join(os.path.dirname(__file__), "static", "icon.ico" if sys.platform == "win32" else "icon.png")
     try:
         webview.start(private_mode=False, icon=icon if os.path.exists(icon) else None)
     finally:
