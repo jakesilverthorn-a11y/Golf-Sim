@@ -60,6 +60,7 @@ class Genre:
 
 FOUR_ON_FLOOR = "X...X...X...X..."
 BACKBEAT = "....X.......X..."
+BOUNCE = "..X..X..X..X..X."  # every third 16th, never on the kick: the tropical-house groove
 OFFBEAT_8 = "..x...x...x...x."
 EIGHTHS = "x.x.x.x.x.x.x.x."
 SIXTEENTHS = "xxxxxxxxxxxxxxxx"
@@ -109,22 +110,23 @@ _add(Genre(
 _add(Genre(
     name="tropical_house",
     label="Tropical house (Kygo style)",
-    description="Sunny, laid-back house: soft plucked lead playing the song's tune, piano, marimba, warm bass, easy beat.",
-    bpm_range=(100, 116),
-    swing=0.06, humanize=0.3, original_drums=0.2, original_lowcut=120, sidechain=0.45, reverb=0.2, width=1.15, eq=(1.5, 0, 0.5),
+    description="Slowed to a stroll: soft piano and strings, then a drop where chords and bass bounce together under gliding pan flutes.",
+    bpm_range=(98, 108),
+    swing=0.12, humanize=0.35, original_drums=0.1, original_lowcut=120, sidechain=0.82, reverb=0.26, width=1.15, eq=(1.0, 0, -0.5),
     layers=[
         Layer("kick", FOUR_ON_FLOOR, gain_db=-2),
-        Layer("clap", BACKBEAT, gain_db=-9),
-        Layer("rim", "...x..x....x..x.", gain_db=-15, pan=0.3),
-        Layer("shaker", SIXTEENTHS, gain_db=-17, pan=-0.25),
-        Layer("openhat", OFFBEAT_8, gain_db=-17, pan=0.1),
-        Layer("conga", "..x.x..x..x.x..x", gain_db=-18, pan=-0.35),
-        Layer("sub", "X..x..x...X.x...", notes="R", octave=1, gain_db=-4, length=2.4),
-        Layer("bass", "X..x..x...X.x...", notes="R", octave=1, gain_db=-12, length=2.0),
-        Layer("marimba", "x.xx.x.xx.x.x.x.", notes="A", octave=4, gain_db=-17, pan=0.3, length=2),
+        Layer("snap", BACKBEAT, gain_db=-6),
+        Layer("clap", BACKBEAT, gain_db=-14),
+        Layer("tambourine", OFFBEAT_8, gain_db=-11, pan=0.2),
+        Layer("hat", "x...x...x...x...", gain_db=-17, pan=-0.1),
+        Layer("shaker", "x.-.x.-.x.-.x.-.", gain_db=-15, pan=-0.3),
+        Layer("sub", BOUNCE, notes="R", octave=1, gain_db=-3, length=2.4),
+        Layer("bass", BOUNCE, notes="R", octave=1, gain_db=-13, length=2.0),
+        Layer("warmpiano", BOUNCE, notes="C", octave=3, gain_db=-7, length=2.0),
+        Layer("strings", BOUNCE, notes="C", octave=3, gain_db=-13, length=1.9),
     ],
     form="tropical", category="Electronic", builds=True,
-    ai_prompt="tropical house, soft plucky synth lead, warm piano chords, marimba, relaxed four on the floor beat, sunny, uplifting, melodic",
+    ai_prompt="tropical house, gliding pan flute lead, warm piano and strings, finger snaps, tambourine, relaxed four on the floor beat, 100 bpm, sunny, uplifting, melodic",
     tags=["electronic", "dance", "summer"],
 ))
 

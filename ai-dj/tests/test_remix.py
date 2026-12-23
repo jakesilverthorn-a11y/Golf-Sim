@@ -121,7 +121,7 @@ def test_dance_remix_climbs_from_a_bare_verse_to_the_drop(song40):
 def test_verses_have_no_drums_and_choruses_no_kick():
     S = remix.Section
     secs = [S(0, 8, 1, kind="verse"), S(8, 16, 2, kind="lift"), S(16, 24, 2, True, "build"), S(24, 40, 3, kind="drop")]
-    parts = remix.arrange_club(genres.get("edm").layers, secs, [])
+    parts = remix._club_parts(genres.get("edm").layers, secs, [], "festival")
     def playing(bar, role):
         return {l.sound for l in parts if remix.role(l.sound) == role and bar in l.bars and l.sound != "riser"}
     assert not playing(3, "drums") and not playing(3, "bass") and playing(3, "music")
@@ -212,13 +212,47 @@ def test_bass_never_drops_below_what_speakers_can_play():
     assert np.fft.rfftfreq(2 * SR, 1 / SR)[np.argmax(p)] == pytest.approx(73.4, abs=1)  # D2, not 37 Hz
 
 
-def test_tropical_house_is_soft_and_plucky(song40):
+def test_tropical_house_builds_up_the_way_kygo_does():
     g = genres.get("kygo")
-    assert g.name == "tropical_house"
+    assert g.name == "tropical_house" and g.bpm_range[0] <= 100 <= g.bpm_range[1]
     S = remix.Section
-    secs = [S(0, 8, 1, kind="verse"), S(8, 16, 2, kind="lift"), S(16, 24, 2, True, "build"), S(24, 40, 3, kind="drop")]
-    drop = {l.sound for l in remix.arrange_club(g.layers, secs, [], g.form) if 24 in l.bars}
-    assert {"piano", "softlead", "marimba", "sub", "kick"} <= drop and "supersaw" not in drop
+    secs = [S(0, 8, 1, kind="intro"), S(8, 24, 1, kind="verse"), S(24, 32, 2, kind="lift"), S(32, 40, 2, True, "build"),
+            S(40, 48, 3, kind="drop"), S(48, 64, 1, kind="verse"), S(64, 80, 3, kind="drop")]
+    parts = remix._club_parts(g.layers, secs, [], g.form)
+    at = lambda b: {l.sound for l in parts if b in l.bars}  # noqa: E731
+    assert not at(9) & {"kick", "snap", "tambourine", "sub", "bass"} and "warmpiano" in at(9)
+    assert "bass" not in at(30) and {"bass", "sub", "kick", "tambourine", "strings", "warmpiano"} <= at(40)
+    assert "snap" not in at(40) and "snap" in at(44)  # percussion arrives piece by piece
+    assert not at(39) - {"riser"}  # one bar of breath before the drop
+    assert "kick" in at(52) and "bass" not in at(52)  # the second verse keeps a light beat
+    bounce = [l.pattern for l in parts if 40 in l.bars and l.sound in ("bass", "strings") and l.length < 3]
+    assert len(set(bounce)) == 1 and bounce[0][0] == "."  # chords and bass move together, off the kick
+    assert "supersaw" not in {l.sound for l in parts}
+
+
+def test_tropical_riff_is_her_tune_with_leaps_and_fits_the_chords():
+    phrase = [[(0, 16, 62)], [(0, 8, 62), (8, 8, 64)], [(0, 8, 62), (8, 8, 73)], [(0, 16, 64)]]
+    chords = [Chord(7, "maj"), Chord(9, "maj"), Chord(11, "min"), Chord(2, "maj")]
+    riff = remix.tropical_riff(phrase, 2, "major", chords)
+    notes = [m for bar in riff for _, _, m, _ in bar]
+    assert len(set(notes)) >= 4 and 5 <= max(notes) - min(notes) <= 19  # a tune narrower than this is a drone
+    for bar, c in zip(riff, chords):
+        tones = {(c.root + o) % 12 for o in (0, 4 if c.quality == "maj" else 3, 7)}
+        assert all((m - t) % 12 not in (1, 11) for _, _, m, _ in bar for t in tones)
+    assert any(at % 4 in (1, 3) for bar in riff for at, *_ in bar)
+    assert riff[3][-1][3] < riff[3][-1][2] and all(f is None for bar in riff[:3] for *_, f in bar)  # one closing slide
+    assert remix.tropical_riff([[], [], [], []], 2, "major", chords) == [[], [], [], []]
+
+
+def test_glide_line_slides_between_notes():
+    from djai.instruments import glide_line
+    y = glide_line([(0.0, 0.5, 69, None), (0.5, 0.6, 76, 69)], SR, 2 * SR)
+    def hz(t):
+        x = y[0, int(t * SR) : int((t + 0.08) * SR)] * np.hanning(int((t + 0.08) * SR) - int(t * SR))
+        return np.argmax(np.abs(np.fft.rfft(x, 1 << 17))) * SR / (1 << 17)
+    assert hz(0.3) == pytest.approx(440, rel=0.02) and hz(0.6) == pytest.approx(659, rel=0.03)
+    assert hz(1.02) < 480  # falls at the end
+    assert np.abs(np.diff(y[0])).max() < 0.25 and np.abs(y[:, int(1.8 * SR) :]).max() < 1e-3  # no clicks, no hanging note
 
 
 def test_dance_remix_ends_on_the_last_line_and_rings_out(song40):

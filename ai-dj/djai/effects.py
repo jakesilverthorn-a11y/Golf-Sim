@@ -179,11 +179,14 @@ def delay(y: np.ndarray, sr: int, seconds: float, feedback: float = 0.35, mix: f
     return y + mix * wet
 
 
-def sidechain(y: np.ndarray, sr: int, hit_times: np.ndarray, depth: float = 0.6, release: float = 0.18) -> np.ndarray:
-    """EDM 'pumping': duck the signal at each kick and let it swell back."""
+def sidechain(y: np.ndarray, sr: int, hit_times: np.ndarray, depth: float = 0.6, release: float = 0.18,
+              shape: float = 0.6) -> np.ndarray:
+    """EDM 'pumping': duck the signal at each kick and let it swell back over `release` seconds.
+
+    shape under 1 springs back at once; over 1 hangs low first, for a slow, obvious breath."""
     env = np.ones(y.shape[1], dtype=np.float32)
     rel = int(release * sr)
-    curve = 1 - depth * (1 - np.linspace(0, 1, rel) ** 0.6)
+    curve = 1 - depth * (1 - np.linspace(0, 1, rel) ** shape)
     attack = int(0.004 * sr)
     for t in hit_times:
         i = int(t * sr)
