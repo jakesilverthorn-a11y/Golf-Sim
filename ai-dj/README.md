@@ -39,10 +39,11 @@ combination, and click **Use these settings** on any result to go back to it.
    sections. New drums and bass *replace* the originals; the song's other instruments sit
    underneath as colour. Levels are set around the vocal. An extended DJ mix gets an intro and
    outro made from the song's own music, with the beat carrying straight into the first verse.
-   Electronic genres get the shape club remixes of songs use: verses over a stripped groove, the
-   chorus sung over a breakdown that builds, then an instrumental drop whose lead plays the
-   singer's own chorus melody; the last chorus has everything at once. Synths replace the
-   original band there, and breakdowns are held back so the drops hit.
+   Electronic genres get the form that successful club remixes of slow songs use, with proportions
+   measured from one: verses with no drums at all, a chorus lifted by claps and bass but no kick,
+   a build, a beat of near silence, then a drop about 10 dB louder than the verse, whose lead
+   plays the singer's own chorus melody and brings the sung line back halfway. Twice, then out;
+   bridges and extra choruses are left out. The voice is brightened to a finished-record tone.
 5. **Re-voice.** The vocals can be pitch-shifted with or without their formants, auto-tuned
    to the song's key, harmonised in key, vocoded against the chords, and more.
 6. **Colour.** Genre effects: sidechain pumping for EDM, vinyl crackle for lo-fi, slap-back

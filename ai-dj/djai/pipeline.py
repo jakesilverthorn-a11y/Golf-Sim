@@ -362,15 +362,19 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
     if changed:
         notes.append("original stems: " + ", ".join(changed))
 
+    club = False
     if rebuild:
         style = g if g and intensity > 0 else Genre("custom", "", (0, 0), [], category="Custom")
         builds = opts.builds if opts.builds is not None else style.builds
         by_hand = {k for k in opts.stems if k in gains} | {k for k in mode.stems}
-        mix, final, _ = remix.build(
+        mix, final, plan = remix.build(
             stems, sr, current, style, parts, rate=rate, beat_mult=beat_mult, semitones=semitones, gains=gains,
             intensity=intensity if style is g else 1.0, builds=builds, intro=intro, outro=outro,
             voice=revoice if voice_opts else None, overlay=style is not g,
             closeness=min(1.0, max(0.0, opts.closeness)), fixed=frozenset(by_hand), say=say, notes=notes)
+        if any(x.kind == "drop" for x in plan):
+            club = True
+            notes.append("dance form: quiet verse, lifted chorus, build, drop, twice; bridge and repeats left out")
         if intro or outro:
             notes.append(f"DJ intro {intro} bars, outro {outro} bars, made from the song's own music")
     else:
@@ -451,7 +455,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
 
     say("mastering")
     mix = fx.fade(mix, sr, fade_in=opts.fade_in, fade_out=opts.fade_out)
-    out = fx.master(mix, sr, target_rms_db=opts.loudness, glue=1.25 if rebuild else 2.0)  # a remix's own dynamics are deliberate
+    out = fx.master(mix, sr, target_rms_db=opts.loudness + (3.0 if club else 0.0), glue=1.1 if club else 1.25 if rebuild else 2.0)  # a remix's own dynamics are deliberate
     return TransformResult(audio=out, sr=sr, original=original, final=final, rate=rate, notes=notes)
 
 

@@ -108,19 +108,29 @@ def _loud(x, bars, lo, hi):
     return 10 * np.log10(np.mean(x[:, int(bars[lo][0] * SR) : int(bars[hi - 1][-1] * SR)] ** 2))
 
 
-def test_dance_remix_has_sung_breakdowns_and_bigger_instrumental_drops(song40):
-    mix, final, secs, _ = _build(song40, "edm", intro=16, outro=8)
+def test_dance_remix_climbs_from_a_bare_verse_to_the_drop(song40):
+    mix, final, secs, _ = _build(song40, "edm")
     bars = final.bars()
     kinds = [s.kind for s in secs]
-    assert "break" in kinds and "drop" in kinds
-    assert kinds.index("drop") == kinds.index("break") + 1  # a breakdown is answered by a drop
-    assert min(s.level for s in secs) >= 1  # the song's old slow intro doesn't come back
-    brk, drop = (next(s for s in secs if s.kind == k) for k in ("break", "drop"))
-    assert brk.build
-    assert _loud(mix, bars, drop.start, drop.end) > _loud(mix, bars, brk.start, brk.end) + 2.5
+    assert kinds == ["intro", "verse", "lift", "build", "drop", "intro", "verse", "lift", "build", "drop", "end"]
+    loud = {k: _loud(mix, bars, s.start, s.end) for k, s in zip(kinds[:5], secs)}
+    assert loud["verse"] < loud["lift"] < loud["build"] < loud["drop"]
+    assert loud["drop"] - loud["verse"] > 7
 
 
-def test_form_is_whole_phrases_and_drops_are_not_sung():
+def test_verses_have_no_drums_and_choruses_no_kick():
+    S = remix.Section
+    secs = [S(0, 8, 1, kind="verse"), S(8, 16, 2, kind="lift"), S(16, 24, 2, True, "build"), S(24, 40, 3, kind="drop")]
+    parts = remix.arrange_club(genres.get("edm").layers, secs, [])
+    def playing(bar, role):
+        return {l.sound for l in parts if remix.role(l.sound) == role and bar in l.bars and l.sound != "riser"}
+    assert not playing(3, "drums") and not playing(3, "bass") and playing(3, "music")
+    assert "clap" in playing(10, "drums") and "kick" not in playing(10, "drums") and playing(10, "bass")
+    assert not playing(23, "drums") and not playing(23, "music")  # the held breath before the drop
+    assert "kick" in playing(24, "drums") and "kick" not in playing(31, "drums") and "kick" in playing(32, "drums")
+
+
+def test_form_is_whole_phrases_and_her_line_returns_in_the_drop():
     S = remix.Section
     plan = [S(0, 8, 0), S(8, 24, 2), S(24, 40, 3), S(40, 56, 2), S(56, 72, 3), S(72, 75, 1)]
     f = remix.make_form(plan, 7, 75, 16, 16, True, 16, {24: 28})
@@ -128,8 +138,24 @@ def test_form_is_whole_phrases_and_drops_are_not_sung():
     assert len(f.order) == len(f.sung) == f.sections[-1].end
     drop = next(s for s in f.sections if s.kind == "drop")
     assert f.order[drop.start : drop.start + 8] == [28, 29, 30, 31] * 2
-    assert not any(f.sung[drop.start : drop.end]) and not any(f.sung[:16])
-    assert f.order[16] == 8 and f.sung[16]  # the verse follows the intro directly
+    assert f.sung[drop.start : drop.start + 8] == [False] * 4 + [True] * 4
+    assert not any(f.sung[:16])
+    assert f.order[16] == 8 and f.sung[16]  # the verse follows the DJ intro directly
+
+
+def test_dull_vocal_is_brightened():
+    rng = np.random.default_rng(0)
+    from djai import effects as fx
+    v = fx.lowpass(rng.standard_normal((2, SR * 4)).astype(np.float32) * 0.1, SR, 700, order=2)
+    out = remix._match_tone(v, SR)
+    top = lambda x: _loud_band(x, 3000, 6000) - _loud_band(x, 300, 1000)  # noqa: E731
+    assert out.shape == v.shape and top(out) > top(v) + 4
+
+
+def _loud_band(x, lo, hi):
+    p = np.abs(np.fft.rfft(x[0])) ** 2
+    f = np.fft.rfftfreq(x.shape[1], 1 / SR)
+    return 10 * np.log10(p[(f >= lo) & (f < hi)].sum())
 
 
 def test_drop_lead_is_the_sung_melody():
