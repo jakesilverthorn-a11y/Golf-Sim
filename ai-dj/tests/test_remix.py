@@ -112,7 +112,7 @@ def test_dance_remix_climbs_from_a_bare_verse_to_the_drop(song40):
     mix, final, secs, _ = _build(song40, "edm")
     bars = final.bars()
     kinds = [s.kind for s in secs]
-    assert kinds == ["intro", "verse", "lift", "build", "drop", "intro", "verse", "lift", "build", "drop", "end"]
+    assert kinds == ["intro", "verse", "lift", "build", "drop", "intro", "verse", "lift", "build", "drop", "end", "ring"]
     loud = {k: _loud(mix, bars, s.start, s.end) for k, s in zip(kinds[:5], secs)}
     assert loud["verse"] < loud["lift"] < loud["build"] < loud["drop"]
     assert loud["drop"] - loud["verse"] > 7
@@ -134,7 +134,8 @@ def test_form_is_whole_phrases_and_her_line_returns_in_the_drop():
     S = remix.Section
     plan = [S(0, 8, 0), S(8, 24, 2), S(24, 40, 3), S(40, 56, 2), S(56, 72, 3), S(72, 75, 1)]
     f = remix.make_form(plan, 7, 75, 16, 16, True, 16, {24: 28})
-    assert all((s.end - s.start) % 4 == 0 for s in f.sections)
+    assert all((s.end - s.start) % 4 == 0 for s in f.sections if s.kind != "ring")
+    assert f.sections[-1].kind == "ring"  # a DJ outro fades too
     assert len(f.order) == len(f.sung) == f.sections[-1].end
     drop = next(s for s in f.sections if s.kind == "drop")
     assert f.order[drop.start : drop.start + 8] == [28, 29, 30, 31] * 2
@@ -201,3 +202,40 @@ def test_beat_offset_and_smoothing():
     assert beat_offset(np.zeros((2, 21 * SR), np.float32), SR, beats) == 0.0
     rough = beats + np.random.default_rng(0).normal(0, 0.012, 40)
     assert np.std(np.diff(smooth_beats(rough))) < 0.4 * np.std(np.diff(rough))
+
+
+def test_bass_never_drops_below_what_speakers_can_play():
+    from djai.instruments import Layer, render_layers
+    a = Analysis(bpm=120, beats=np.arange(5) * 0.5, downbeat=0, key_root=2, mode="major", chords=[Chord(2, "maj")], duration=2)
+    y, _ = render_layers([Layer("sub", "X...............", octave=1, length=15, follow_energy=False)], a, SR, 2 * SR)
+    p = np.abs(np.fft.rfft(y[0]))
+    assert np.fft.rfftfreq(2 * SR, 1 / SR)[np.argmax(p)] == pytest.approx(73.4, abs=1)  # D2, not 37 Hz
+
+
+def test_tropical_house_is_soft_and_plucky(song40):
+    g = genres.get("kygo")
+    assert g.name == "tropical_house"
+    S = remix.Section
+    secs = [S(0, 8, 1, kind="verse"), S(8, 16, 2, kind="lift"), S(16, 24, 2, True, "build"), S(24, 40, 3, kind="drop")]
+    drop = {l.sound for l in remix.arrange_club(g.layers, secs, [], g.form) if 24 in l.bars}
+    assert {"piano", "softlead", "marimba", "sub", "kick"} <= drop and "supersaw" not in drop
+
+
+def test_dance_remix_ends_on_the_last_line_and_rings_out(song40):
+    S = remix.Section
+    plan = [S(0, 8, 0), S(8, 24, 2), S(24, 40, 3), S(40, 56, 2), S(56, 72, 3), S(72, 82, 1)]
+    f = remix.make_form(plan, 7, 82, 0, 0, True, 16, {24: 28}, 78, 81)
+    end, ring = f.sections[-2:]
+    assert (end.kind, ring.kind) == ("end", "ring")
+    assert f.order[end.start : end.end][-1] == 78 and all(f.sung[end.start : end.end])  # her very last word
+    assert f.order[ring.start : ring.end] == [79, 80]  # then the recording's own tail
+    mix, final, secs, _ = _build(song40, "edm")
+    n = int(final.bars()[secs[-1].end - 1][-1] * SR)
+    level = lambda a, b: np.sqrt(np.mean(mix[:, n - int(a * SR) : n - int(b * SR)] ** 2))  # noqa: E731
+    assert level(0.2, 0.0) < 0.03 * level(5, 4)  # faded, not cut
+
+
+def test_ring_out_copes_with_audio_that_stops_early():
+    mix = np.ones((2, 1000), dtype=np.float32)
+    remix._ring_out(mix, 600, 1040)
+    assert mix[0, 599] == 1 and abs(mix[0, -1]) < 1e-6

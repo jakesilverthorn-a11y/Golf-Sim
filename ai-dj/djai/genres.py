@@ -37,6 +37,7 @@ class Genre:
     width: float = 1.0
     bitcrush: int = 0  # bit depth for a crunchy digital sound (0 = off)
     builds: bool = False  # add build-ups (snare roll, riser) before big drops
+    form: str = "festival"  # how a dance remix is dressed: festival (big synths) or tropical (soft plucks, piano)
     ai_prompt: str = ""
     tags: list[str] = field(default_factory=list)
     category: str = "Other"
@@ -103,6 +104,28 @@ _add(Genre(
     ],
     ai_prompt="deep house, warm groovy bassline, shuffled hi-hats, organ stabs, soulful, club",
     tags=["electronic", "dance"],
+))
+
+_add(Genre(
+    name="tropical_house",
+    label="Tropical house (Kygo style)",
+    description="Sunny, laid-back house: soft plucked lead playing the song's tune, piano, marimba, warm bass, easy beat.",
+    bpm_range=(100, 116),
+    swing=0.06, humanize=0.3, original_drums=0.2, original_lowcut=120, sidechain=0.45, reverb=0.2, width=1.15, eq=(1.5, 0, 0.5),
+    layers=[
+        Layer("kick", FOUR_ON_FLOOR, gain_db=-2),
+        Layer("clap", BACKBEAT, gain_db=-9),
+        Layer("rim", "...x..x....x..x.", gain_db=-15, pan=0.3),
+        Layer("shaker", SIXTEENTHS, gain_db=-17, pan=-0.25),
+        Layer("openhat", OFFBEAT_8, gain_db=-17, pan=0.1),
+        Layer("conga", "..x.x..x..x.x..x", gain_db=-18, pan=-0.35),
+        Layer("sub", "X..x..x...X.x...", notes="R", octave=1, gain_db=-4, length=2.4),
+        Layer("bass", "X..x..x...X.x...", notes="R", octave=1, gain_db=-12, length=2.0),
+        Layer("marimba", "x.xx.x.xx.x.x.x.", notes="A", octave=4, gain_db=-17, pan=0.3, length=2),
+    ],
+    form="tropical", category="Electronic", builds=True,
+    ai_prompt="tropical house, soft plucky synth lead, warm piano chords, marimba, relaxed four on the floor beat, sunny, uplifting, melodic",
+    tags=["electronic", "dance", "summer"],
 ))
 
 _add(Genre(
@@ -588,7 +611,8 @@ def get(name: str) -> Genre:
                "jerseyclub": "jersey_club", "bossanova": "bossa_nova", "bossa": "bossa_nova", "pianoballad": "piano_ballad",
                "ballad": "piano_ballad", "unplugged": "acoustic", "cinematic": "orchestral", "orchestra": "orchestral",
                "motown": "soul", "r&b": "rnb", "rnb": "rnb", "8bit": "chiptune", "irish": "celtic", "latin": "salsa",
-               "afrobeat": "afrobeats", "heavymetal": "metal", "punkrock": "punk", "brostep": "dubstep"}
+               "afrobeat": "afrobeats", "heavymetal": "metal", "punkrock": "punk", "brostep": "dubstep",
+               "tropical": "tropical_house", "tropicalhouse": "tropical_house", "kygo": "tropical_house", "trophouse": "tropical_house"}
     key = aliases.get(key, key)
     if key not in GENRES:
         raise KeyError(f"unknown genre '{name}'. Built in: {', '.join(GENRES)}. Or use --style to describe one.")

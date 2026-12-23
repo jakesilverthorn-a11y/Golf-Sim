@@ -455,7 +455,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
 
     say("mastering")
     mix = fx.fade(mix, sr, fade_in=opts.fade_in, fade_out=opts.fade_out)
-    out = fx.master(mix, sr, target_rms_db=opts.loudness + (3.0 if club else 0.0), glue=1.1 if club else 1.25 if rebuild else 2.0)  # a remix's own dynamics are deliberate
+    out = fx.master(mix, sr, target_rms_db=opts.loudness + ((1.5 if g.form == "tropical" else 3.0) if club else 0.0), glue=1.1 if club else 1.25 if rebuild else 2.0)  # a remix's own dynamics are deliberate
     return TransformResult(audio=out, sr=sr, original=original, final=final, rate=rate, notes=notes)
 
 

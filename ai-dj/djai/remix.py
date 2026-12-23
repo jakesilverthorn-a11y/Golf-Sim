@@ -39,7 +39,7 @@ LIGHT_DRUMS = {"hat", "shaker", "tambourine", "rim", "conga", "clave"}
 KICKS = ("kick", "kick808", "hardkick")
 
 # New-part levels relative to the vocal in the loudest sections, dB: drums, bass, music
-BALANCE = {"Electronic": (-0.5, -4.5, -3.5), "Hip-hop & R&B": (-0.5, -3.0, -8.0), "Latin & global": (-1.0, -4.0, -7.0),
+BALANCE = {"Electronic": (-0.5, 0.0, -3.5), "Hip-hop & R&B": (-0.5, -3.0, -8.0), "Latin & global": (-1.0, -4.0, -7.0),
            "Band & acoustic": (-3.0, -5.0, -6.0), "Chill": (-6.0, -7.0, -8.0)}
 # How much of the original instruments stays at each level of arrangement
 KEEP_ELECTRONIC = (1.0, 0.9, 0.6, 0.4)
@@ -162,7 +162,7 @@ def _rotate(pattern: str, bars: int) -> str:
     return pattern[-k:] + pattern[:-k] if k else pattern
 
 
-def arrange_club(layers: list[Layer], sections: list[Section], extra: list[Layer]) -> list[Layer]:
+def arrange_club(layers: list[Layer], sections: list[Section], extra: list[Layer], style: str = "festival") -> list[Layer]:
     """Who plays where in a dance remix. The genre's own parts are saved for the drop (and DJ
     intro/outro), so that it is the first time the whole thing is heard."""
     def bars(*kinds, last=None):
@@ -192,30 +192,47 @@ def arrange_club(layers: list[Layer], sections: list[Section], extra: list[Layer
     late = [b for s in sections if s.kind == "verse" for b in range((s.start + s.end) // 2, s.end)]
     calm = bars("intro", "verse", "end", "dj")
     lifted = bars("lift") + bars("build", last=1)
+    soft = style == "tropical"
+    if soft:  # piano carries it, everything is rounder, transitions are gentle
+        out += [
+            Layer("pad", "X...............", notes="C", octave=3, gain_db=-17, length=16.5, bars=calm + lifted + bars("drop"), name="held chords", **quiet()),
+            Layer("piano", "X.......x.......", notes="C", octave=3, gain_db=-9, length=8, bars=[b for b in calm if b not in late], name="piano", **quiet()),
+            Layer("piano", "X..x..x...x.x...", notes="C", octave=3, gain_db=-8, length=3, bars=late + lifted + bars("drop"), name="piano rhythm", **quiet()),
+            Layer("marimba", "x..x..x.x..x..x.", notes="A", octave=4, gain_db=-13, length=2.5, bars=lifted, name="marimba", **quiet()),
+            Layer("softlead", "X..x..x...x.x...", notes="C", octave=4, gain_db=-10, length=2.0, bars=bars("drop"), name="pluck chords", **quiet()),
+            Layer("clap", "....x.......x...", gain_db=-7, bars=lifted, name="soft claps", **quiet()),
+            Layer("shaker", "xxxxxxxxxxxxxxxx", gain_db=-13, bars=lifted, name="lift shaker", **quiet()),
+        ]
+    else:
+        out += [
+            Layer("pad", "X...............", notes="C", octave=3, gain_db=-14, length=16.5, bars=calm + lifted + bars("drop"), name="held chords", **quiet()),
+            Layer("piano", "X.....x.....x...", notes="C", octave=3, gain_db=-13, length=5, bars=late + lifted, name="soft piano", **quiet()),
+            Layer("pluck", "x..x..x.x..x..x.", notes="A", octave=4, gain_db=-13, length=2.5, bars=lifted, name="moving chords", **quiet()),
+            Layer("supersaw", "X...............", notes="C", octave=4, gain_db=-13, length=16.0, bars=bars("drop"), name="wide chords", **quiet()),
+            Layer("supersaw", "x.x.x.x.x.x.x.x.", notes="C", octave=4, gain_db=-9, length=1.6, bars=bars("build", last=1), name="driving chords", **quiet()),
+            Layer("supersaw", "X..X..X...X..X..", notes="C", octave=4, gain_db=-10, length=2.2, bars=bars("drop"), name="chord rhythm", **quiet()),
+            Layer("clap", "x...x...x...x...", gain_db=-4, bars=lifted, name="claps on every beat", **quiet()),
+            Layer("hat", "..x...x...x...x.", gain_db=-7, bars=lifted, name="lift hat", **quiet()),
+        ]
     out += [
-        Layer("pad", "X...............", notes="C", octave=3, gain_db=-14, length=16.5, bars=calm + lifted + bars("drop"), name="held chords", **quiet()),
-        Layer("piano", "X.....x.....x...", notes="C", octave=3, gain_db=-13, length=5, bars=late + lifted, name="soft piano", **quiet()),
-        Layer("pluck", "x..x..x.x..x..x.", notes="A", octave=4, gain_db=-13, length=2.5, bars=lifted, name="moving chords", **quiet()),
-        Layer("supersaw", "X...............", notes="C", octave=4, gain_db=-13, length=16.0, bars=bars("drop"), name="wide chords", **quiet()),
-        Layer("supersaw", "x.x.x.x.x.x.x.x.", notes="C", octave=4, gain_db=-9, length=1.6, bars=bars("build", last=1), name="driving chords", **quiet()),
-        Layer("supersaw", "X..X..X...X..X..", notes="C", octave=4, gain_db=-10, length=2.2, bars=bars("drop"), name="chord rhythm", **quiet()),
-        Layer("sub", "X...............", notes="R", octave=1, gain_db=-16, length=15.5, bars=bars("lift") + bars("build", last=3), name="long bass", **quiet()),
-        Layer("clap", "x...x...x...x...", gain_db=-4, bars=lifted, name="claps on every beat", **quiet()),
-        Layer("hat", "..x...x...x...x.", gain_db=-7, bars=lifted, name="lift hat", **quiet()),
-        Layer("crash", "X...............", gain_db=-14, bars=[b for s in drops for b in range(s.start, s.end, 8)] + [s.start for s in sections if s.kind == "lift"], name="crash", **quiet()),
-        Layer("snareroll", "............x.xX", gain_db=-10, bars=sorted(fills), name="fill", **quiet()),
-        Layer("impact", "X...............", gain_db=-10, bars=[s.start for s in drops], name="impact", **quiet()),
+        Layer("sub", "X...............", notes="R", octave=1, gain_db=-8 if soft else -14, length=15.5, bars=bars("lift") + bars("build", last=3), name="long bass", **quiet()),
+        Layer("crash", "X...............", gain_db=-20 if soft else -14, bars=[b for s in drops for b in range(s.start, s.end, 8)] + [s.start for s in sections if s.kind == "lift"], name="crash", **quiet()),
+        Layer("snareroll", "............x.xX", gain_db=-18 if soft else -10, bars=sorted(fills), name="fill", **quiet()),
+        Layer("impact", "X...............", gain_db=-18 if soft else -10, bars=[s.start for s in drops], name="impact", **quiet()),
         Layer("riser", "x...............", length=16, gain_db=-22, bars=[s.start - 1 for s in sections if s.kind in ("verse", "lift") and s.start > 0], name="air", **quiet()),
     ]
+    ring = [s.start for s in sections if s.kind == "ring"]  # one last chord, left to fade
+    out += [Layer("piano", "X...............", notes="C", octave=3, gain_db=-9, length=30, bars=ring, name="last chord", **quiet()),
+            Layer("pad", "X...............", notes="C", octave=3, gain_db=-14, length=32, bars=ring, name="last chord pad", **quiet())]
     for s in builds:  # twice as fast every time, then nothing at all for the last bar
         n = s.end - 1 - s.start
         for b in range(s.start, s.end - 1):
             left = s.end - 1 - b
             pat = "x...x...x...x..." if left > n * 0.6 else "x.x.x.x.x.x.x.x." if left > 1 else "xxxxxxxxxxxxXXXX"
-            out.append(Layer("snareroll", pat, gain_db=-20 + 8 * (1 - left / max(1, n)), bars=[b], name="build roll", **quiet()))
+            out.append(Layer("snareroll", pat, gain_db=(-29 if soft else -20) + 8 * (1 - left / max(1, n)), bars=[b], name="build roll", **quiet()))
         k = min(4, n)
         out.append(Layer("riser", "x...............", length=16 * k, gain_db=-14, bars=[s.end - 1 - k], name="build riser", **quiet()))
-    singing = [b for s in sections if s.kind not in ("dj",) for b in range(s.start, s.end)]
+    singing = [b for s in sections if s.kind not in ("dj", "ring") for b in range(s.start, s.end)]
     out += [l if l.bars is not None else replace(l, bars=singing, follow_energy=False) for l in extra]
     return [l for l in out if l.bars]
 
@@ -401,6 +418,9 @@ def _resequence(stems, sr, a: Analysis, order: list[int], sung: list[bool]) -> t
         i = 0
         while i < len(order):  # copy unbroken runs in one piece; cross-fade only where the order jumps
             j = i + 1
+            if order[i] < 0:  # a bar of nothing, for the last notes to ring into
+                i += 1
+                continue
             while j < len(order) and order[j] == order[j - 1] + 1 and (name != "vocals" or sung[j] == sung[i]):
                 j += 1
             on, s0, want, fade = i * size, int(round(bars[order[i]][0] * sr)), (j - i) * size, x
@@ -429,7 +449,7 @@ def _resequence(stems, sr, a: Analysis, order: list[int], sung: list[bool]) -> t
         out[name] = buf[:, :n]
     beat = (bars[0][-1] - bars[0][0]) / 4
     seq = replace(a, beats=np.arange(len(order) * 4 + 1) * beat, downbeat=0, duration=n / sr,
-                  chords=[a.chords[min(b, len(a.chords) - 1)] for b in order] if a.chords else [])
+                  chords=[a.chords[min(b if b >= 0 else order[max(0, i - 1)], len(a.chords) - 1)] for i, b in enumerate(order)] if a.chords else [])
     return out, seq
 
 
@@ -453,12 +473,14 @@ def _loop(first: int, last: int, count: int) -> list[int]:
 
 
 def make_form(sections: list[Section], first_sung: int, n_bars: int, intro: int, outro: int, club: bool,
-              drop_bars: int, hooks: dict[int, int] | None = None) -> Form:
+              drop_bars: int, hooks: dict[int, int] | None = None, last_sung: int | None = None, bars_available: int = 0) -> Form:
     """The running order.
 
     intro/outro: extra DJ bars made from the song's own music. The song's original slow intro
     becomes the bed of the new one, and the groove carries on when the singer comes in.
     club: (verse without drums -> lifted chorus -> build -> drop) twice.
+    last_sung: the bar of the singer's very last word; a dance remix closes on that line and
+    rings out over whatever the recording has after it (up to bars_available), or silence (-1).
     hooks: for a chorus starting at bar b, the first bar of its best four-bar melody.
     """
     form = Form([], [], [])
@@ -507,11 +529,22 @@ def make_form(sections: list[Section], first_sung: int, n_bars: int, intro: int,
             for j in range(where, len(form.order)):  # her line comes back in every second phrase
                 form.sung[j] = (j - where) % 8 >= 4
             at = hi
-        form.add(_loop(hook, hook + 4, 4), 1, kind="end")
+        if last_sung is None or last_sung < choruses[0][1]:
+            form.add(_loop(hook, hook + 4, 4), 1, kind="end")
+            last = -2
+        else:
+            first = max([s.start for s in sections if s.start <= last_sung], default=0)
+            first = max(first, last_sung + 1 - PHRASE)
+            form.add(list(range(first, last_sung + 1)), 1, kind="end")
+            last = last_sung
+        if not outro:
+            form.add([b if 0 <= b < bars_available else -1 for b in (last + 1, last + 2)] if last >= 0 else [-1, -1], 1, kind="ring")
     if outro:
         tail = _loop(loud.start, loud.start + span, outro)
         form.add(tail[: outro // 2], 2, sung=False, kind="dj" if club else "")
         form.add(tail[outro // 2 :], 1, sung=False, kind="dj" if club else "")
+        if club:
+            form.add([-1, -1], 1, sung=False, kind="ring")
     return form
 
 
@@ -576,22 +609,28 @@ def find_hooks(vocal: np.ndarray, sr: int, a: Analysis, sections: list[Section])
     return hooks, melody
 
 
-def play_hook(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int) -> np.ndarray:
-    """The drop's lead: the sung tune on a wide synth, second half an octave thicker."""
+# style: (middle of the lead's range as a midi note, sounds from the start, sounds added halfway): (sound, octave, gain)
+HOOK_SOUNDS = {
+    "festival": (76, [("supersaw", 0, 1.0), ("pluck", 0, 0.7)], [("supersaw", -12, 0.6)]),
+    "tropical": (74, [("softlead", 0, 1.0), ("marimba", 0, 0.45)], [("flute", 0, 0.35), ("softlead", 12, 0.25)]),
+}
+
+
+def play_hook(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int, style: str = "festival") -> np.ndarray:
+    """The drop's lead: the sung tune on the style's lead sound, thicker in the second half."""
+    centre, first, more = HOOK_SOUNDS.get(style, HOOK_SOUNDS["festival"])
     bars = a.bars()
     out = np.zeros((2, n), dtype=np.float32)
     drops = [s for s in form.sections if s.kind == "drop"]
     known = [x[2] for s in drops for b in form.order[s.start : s.end] for x in melody.get(b, [])]
     if not known:
         return out
-    lift = 12 * int(np.round((76 - np.median(known)) / 12))  # sit where leads sit, around E5
+    lift = 12 * int(np.round((centre - np.median(known)) / 12))  # sit where leads sit
     for s in drops:
         for p in range(s.start, s.end):
             step = (bars[p][-1] - bars[p][0]) / 16
             for at, length, note in melody.get(form.order[p], []):
-                voices = [("supersaw", 0, 1.0), ("pluck", 0, 0.7)]
-                if p - s.start >= (s.end - s.start) // 2:
-                    voices.append(("supersaw", -12, 0.6))
+                voices = first + (more if p - s.start >= (s.end - s.start) // 2 else [])
                 for sound, octave, gain in voices:
                     f = 440.0 * 2 ** ((note + lift + octave - 69) / 12)
                     x = render_note(sound, sr, (f,), step * (length + 0.6)) * gain
@@ -603,6 +642,14 @@ def play_hook(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int)
 
 
 # ---------------------------------------------------------------- the whole thing
+
+def _ring_out(mix: np.ndarray, i: int, j: int) -> None:
+    """Fade to silence between samples i and j, in place. The audio may stop a little before j."""
+    j = min(j, mix.shape[1])
+    if j > i:
+        mix[:, i:j] *= np.cos(np.linspace(0, np.pi / 2, j - i)) ** 2
+        mix[:, j:] = 0
+
 
 def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: list[Layer], *, rate: float, beat_mult: float,
           semitones: float = 0.0, gains: dict[str, float] | None = None, intensity: float = 1.0, builds: bool = False,
@@ -636,7 +683,10 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
             hooks, melody = find_hooks(stems["vocals"], sr, a, sections)
         if intro or outro:
             say("building the DJ intro and outro from the song's own music")
-        form = make_form(sections, first_sung, n_bars, intro, outro, club, 16, hooks)
+        loud = _bar_db(stems["vocals"], sr, a.bars())
+        words = np.where(loud > max(np.percentile(loud, 85) - 12, -45))[0]
+        form = make_form(sections, first_sung, n_bars, intro, outro, club, 16, hooks,
+                         int(words[-1]) if len(words) else None, len(a.bars()))
         stems, a = _resequence(stems, sr, a, form.order, form.sung)
         sections = form.sections
     bars = a.bars()
@@ -650,7 +700,7 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     base = list(g.layers)
     everything = base + list(extra)
     extra_ids = set(range(len(base), len(everything)))
-    parts = arrange_club(base, sections, list(extra)) if club else arrange(everything, sections, electronic, builds, extra_ids)
+    parts = arrange_club(base, sections, list(extra), g.form) if club else arrange(everything, sections, electronic, builds, extra_ids)
     if overlay and (intro or outro) and not any(role(l.sound) == "drums" for l in everything):
         edge = [b for s in sections for b in range(s.start, s.end) if b < intro or b >= sections[-1].end - outro]
         parts += [replace(l, bars=edge) for l in DJ_KIT]
@@ -665,7 +715,7 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
                 kicks = np.sort(np.concatenate([hits.get(l.name, np.array([])) for l in mine if l.sound in KICKS] or [np.array([])]))
     fxl = [l for l in parts if l.sound in ("riser", "impact")]
     effects = render_layers(fxl, a, sr, n)[0] if fxl else None
-    hook = play_hook(form, melody, a, sr, n) if club else None
+    hook = play_hook(form, melody, a, sr, n, g.form) if club else None
     if hook is not None and not hook.any():
         hook = None
     new_drums = "drums" in buses
@@ -680,7 +730,7 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     g_drums = np.where(lv >= drum_need, 1 - k, 1.0 if new_drums else 1 + k * (g.original_drums - 1))
     g_bass = np.where((lv >= bass_need) & new_bass, 1 - k, 1.0)
     if club:  # synths take over from the band: it returns for breakdowns, and is a memory in the drop
-        role_of = {"intro": 0.9, "verse": 0.7, "lift": 0.35, "build": 0.25, "drop": 0.08, "end": 0.7, "dj": 0.4}
+        role_of = {"intro": 0.9, "verse": 0.7, "lift": 0.35, "build": 0.25, "drop": 0.08, "end": 0.7, "ring": 0.7, "dj": 0.4}
         want = np.array([role_of[s.kind] for s in sections for _ in range(s.start, s.end)])
         want = np.concatenate([want, np.ones(max(0, len(bars) - len(want)))])
         g_drums, g_bass = np.full(len(bars), 1 - k), np.full(len(bars), 1 - k)
@@ -774,6 +824,8 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
             if has_vocal and s.kind in lead_over:
                 i = slice(int(bars[s.start][0] * sr), int(bars[s.end - 1 - (s.kind == "build")][-1] * sr))
                 fill[s.start : s.end] = np.clip(_db(vocal[:, i]) - lead_over[s.kind] - _db(rest[:, i]), -6, 12)
+            elif s.kind == "ring":
+                fill[s.start : s.end] = fill[s.start - 1]
         lift = _bar_curve(10 ** (fill / 20), bars, sr, n, 1.0, ramp=0.05)
         band, drums0 = band * lift, drums0 * lift
         buses = {r: b * lift for r, b in buses.items()}
@@ -781,9 +833,14 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
         want = np.zeros(len(bars))
         # dB relative to the drop, as measured: the climb is what makes the drop feel big
         goal = {"intro": -11.5, "verse": -10.0, "lift": -4.0, "build": -2.5, "drop": 0.0, "end": -10.0, "dj": -5.0}
+        if g.form == "tropical":  # an easy lift rather than an explosion
+            goal = {x: v * 0.7 for x, v in goal.items()}
         level_of = lambda s: _db(whole[:, int(bars[s.start][0] * sr) : int(bars[s.end - 1][-1] * sr)])  # noqa: E731
         base_db = np.median([level_of(s) for s in sections if s.kind == "drop"])
         for s in sections:
+            if s.kind == "ring":  # carries on at the level of the last line; the fade comes at the very end
+                want[s.start : s.end] = want[s.start - 1]
+                continue
             aim = goal[s.kind] - (4.0 if s.kind == "dj" and s.level < 2 else 0.0)
             want[s.start : s.end] = np.clip(base_db + aim - level_of(s), -12, 6)
             if s.kind == "verse":
@@ -797,4 +854,8 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     mix = band + drums0 + vocal * gains["vocals"] + sum(buses.values())
     if effects is not None:
         mix = mix + effects
+    for s in sections:
+        if s.kind == "ring":
+            i, j = int(bars[s.start][0] * sr), int(bars[s.end - 1][-1] * sr)
+            _ring_out(mix, i + (j - i) // 4, j)
     return mix.astype(np.float32), a, sections

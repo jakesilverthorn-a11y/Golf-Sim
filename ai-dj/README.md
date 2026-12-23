@@ -1,6 +1,6 @@
 # AI DJ
 
-Take any song and change it: make it one of **43 genres** (or mash two together, like
+Take any song and change it: make it one of **44 genres** (or mash two together, like
 country instruments over trap drums), pick a **remix type** (slowed + reverb, nightcore,
 vaporwave, 8D, karaoke, extended DJ mix...), **change the singer's voice**, speed it up or
 slow it down, change its key, rebalance the song's own vocals/drums/bass, mash it up with a
@@ -10,13 +10,13 @@ second song, and layer in new instruments that follow the song's beat and chords
 
 | | Options |
 |---|---|
-| **Genre** (43) | Electronic: EDM, house, synthwave, techno, tech house, trance, dubstep, drum & bass, future bass, UK garage, hardstyle, Jersey club, chiptune. Hip-hop & R&B: boom bap, trap, phonk, drill, R&B. Latin & global: reggae, reggaeton, moombahton, afrobeats, amapiano, dancehall, bossa nova, salsa, Celtic. Band & acoustic: country, rock, disco, bluegrass, metal, punk, funk, soul, gospel, blues, jazz, unplugged, piano ballad, orchestral. Chill: lo-fi, ambient. Or describe any style and Claude designs it. |
+| **Genre** (44) | Electronic: EDM, house, tropical house (Kygo style), synthwave, techno, tech house, trance, dubstep, drum & bass, future bass, UK garage, hardstyle, Jersey club, chiptune. Hip-hop & R&B: boom bap, trap, phonk, drill, R&B. Latin & global: reggae, reggaeton, moombahton, afrobeats, amapiano, dancehall, bossa nova, salsa, Celtic. Band & acoustic: country, rock, disco, bluegrass, metal, punk, funk, soul, gospel, blues, jazz, unplugged, piano ballad, orchestral. Chill: lo-fi, ambient. Or describe any style and Claude designs it. |
 | **Genre mash-up** | drums from one genre, instruments from another; genre intensity 0-150%; swing; build-ups before drops |
 | **Remix type** (18) | slowed, slowed + reverb, sped up, nightcore, vaporwave, chopped & screwed, 8D audio, instrumental/karaoke, a cappella, drumless, no bass, extended DJ mix, glitch/stutter, tape-stop ending, reversed, old radio, underwater |
 | **Voice** (21 presets) | deeper, higher, masculine, feminine, child, chipmunk, giant, demon, robot, hard auto-tune, pop polish, alien, vocoder, whisper, choir, angelic, telephone, old radio, megaphone, stadium. Plus separate controls for pitch, character (formants), auto-tune amount, harmonies (third, fifth, octaves, choir), double-tracking, voice reverb/echo, tone colour, vocal level |
 | **The song's own parts** | levels for vocals, drums, bass and everything else (neural splitter) |
 | **Mash-up** | add a second song's vocals, instrumental, drums or the whole thing, auto-matched to tempo, key and downbeat |
-| **Instruments** (46) | drums & percussion, 808s, basses (reese, wobble, log drum...), guitars, banjo, sitar, fiddle, strings, keys, accordion, synths, chiptune, choir, brass, flute, marimba, vibes, steel pan, bells, risers and impacts. In the app every part is a step grid you can edit |
+| **Instruments** (47) | drums & percussion, 808s, basses (reese, wobble, log drum...), guitars, banjo, sitar, fiddle, strings, keys, accordion, synths, chiptune, choir, brass, flute, marimba, vibes, steel pan, bells, risers and impacts. In the app every part is a step grid you can edit |
 | **Effects** (23, each with an amount) | reverb, echo, chorus, flanger, phaser, tremolo, trance gate, auto-pan, 8D, lo-fi, telephone, underwater, bass boost, bright, warm, distortion, bitcrusher, stereo wide, mono, sidechain pump, filter sweep, stutter, tape stop |
 | **Mix & output** | 3-band EQ, low/high cut, stereo width, loudness, fades, DJ intro/outro bars, start/end, MP3/WAV/FLAC |
 | **AI** | the AI producer turns "sad slowed country version with a deep voice" into all of the above; Claude designs new genres; MusicGen re-performs the song |
@@ -184,8 +184,8 @@ effects and feed them back with `--preset`.
 | `djai/warp.py` | moves a performance onto a steady beat grid |
 | `djai/remix.py` | the remix engine: structure, arrangement, balance, DJ intro/outro |
 | `djai/voice.py` | voice changer: pitch and formants, auto-tune, harmonies, vocoder, robot, whisper... |
-| `djai/instruments.py` | 46 synthesised instruments and the beat-locked step sequencer |
-| `djai/genres.py` | the 43 genre presets and genre mash-ups |
+| `djai/instruments.py` | 47 synthesised instruments and the beat-locked step sequencer |
+| `djai/genres.py` | the 44 genre presets and genre mash-ups |
 | `djai/pipeline.py` | remix types, effects list, and the whole chain |
 | `djai/producer.py` | AI producer: plain words to settings (Claude) |
 | `djai/stylist.py` | Claude designs presets from text |

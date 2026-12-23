@@ -162,15 +162,16 @@ def crash(sr, freqs, dur):
 def bass_saw(sr, freqs, dur):
     f = freqs[0]
     n = int(dur * sr)
-    x = _saw(f, n, sr)
-    x = _filt(x, sr, "lowpass", min(f * 6, 1200))
-    return (x * _env(n, sr, 0.004, 0.25, 0.6, 0.03)).astype(np.float32)
+    x = _filt(_saw(f, n, sr), sr, "lowpass", min(f * 6, 1200))
+    x = np.tanh(1.8 * (0.9 * x + 0.8 * np.sin(2 * np.pi * f * np.arange(n) / sr)))  # a solid fundamental under the buzz
+    return (x * _env(n, sr, 0.004, 0.25, 0.75, 0.03)).astype(np.float32)
 
 
 def sub(sr, freqs, dur):
     n = int(dur * sr)
     t = np.arange(n) / sr
-    x = np.sin(2 * np.pi * freqs[0] * t) + 0.15 * np.sin(4 * np.pi * freqs[0] * t)
+    f = freqs[0]  # overtones let small speakers hint at the note
+    x = np.sin(2 * np.pi * f * t) + 0.3 * np.sin(4 * np.pi * f * t) + 0.1 * np.sin(6 * np.pi * f * t)
     return (x * _env(n, sr, 0.005, 0.3, 0.8, 0.03)).astype(np.float32)
 
 
@@ -216,6 +217,21 @@ def supersaw(sr, freqs, dur):
             out += _saw(f * 2 ** (det / 12), n, sr, phase=np.random.default_rng(int(f)).uniform(0, 6))
     out = _filt(out, sr, "lowpass", 9000)
     return (out * _env(n, sr, 0.005, 0.2, 0.5, 0.05) / (5 * len(freqs)) ** 0.5).astype(np.float32)
+
+
+def softlead(sr, freqs, dur):
+    """Tropical-house lead: a round, breathy pluck that opens quickly and closes softly."""
+    n = int(max(dur, 0.2) * sr)
+    t = np.arange(n) / sr
+    out = np.zeros(n)
+    for f in freqs:
+        glide = f * (1 - 0.03 * np.exp(-t * 60))  # a tiny scoop into the note
+        ph = 2 * np.pi * np.cumsum(glide) / sr
+        for det in (-0.07, 0.07):
+            for k in range(1, min(14, int(9000 // f)) + 1):  # overtones fade faster the higher they are
+                out += np.sin(k * ph * 2 ** (det / 12) + k * det * 9) / k * np.exp(-t * (0.8 * k)) * (0.5 if k > 1 else 0.9)
+    breath = _filt(_noise(n, 23), sr, "bandpass", (1500, 6000)) * np.exp(-t * 25) * 0.15
+    return ((out / (2 * len(freqs)) ** 0.5 + breath) * _env(n, sr, 0.008, 0.35, 0.45, 0.08) * 0.8).astype(np.float32)
 
 
 def pad(sr, freqs, dur):
@@ -515,7 +531,7 @@ VOICES = {
     "cowbell": cowbell, "conga": conga, "clave": clave, "snareroll": snareroll, "riser": riser, "impact": impact,
     "bass": bass_saw, "sub": sub, "upright": upright, "reese": reese, "wobble": wobble, "logdrum": logdrum,
     "pluck": pluck, "banjo": banjo, "strum": strum, "guitar": guitar, "power": power, "sitar": sitar,
-    "supersaw": supersaw, "pad": pad, "strings": strings, "choir": choir, "brass": brass,
+    "supersaw": supersaw, "softlead": softlead, "pad": pad, "strings": strings, "choir": choir, "brass": brass,
     "piano": piano, "rhodes": rhodes, "organ": organ, "accordion": accordion,
     "lead": lead, "chip": chip, "fiddle": fiddle, "flute": flute,
     "marimba": marimba, "vibes": vibes, "steelpan": steelpan, "bell": bell,
@@ -531,7 +547,7 @@ CATEGORIES = {
     "Bass": ["bass", "sub", "upright", "reese", "wobble", "logdrum"],
     "Guitars & strings": ["strum", "guitar", "power", "pluck", "banjo", "sitar", "fiddle", "strings"],
     "Keys": ["piano", "rhodes", "organ", "accordion"],
-    "Synths": ["supersaw", "pad", "lead", "chip"],
+    "Synths": ["supersaw", "softlead", "pad", "lead", "chip"],
     "Voices & winds": ["choir", "brass", "flute"],
     "Mallets & bells": ["marimba", "vibes", "steelpan", "bell"],
     "FX": ["riser", "impact", "snareroll"],
@@ -551,7 +567,7 @@ DEFAULT_PARTS = {
     "pluck": ("x..x..x...x..x..", "A", 3, 1), "banjo": ("x.xx.xx.x.xx.xx.", "A", 3, 2), "strum": ("x...x.x.x...x.x.", "C", 3, 3),
     "guitar": ("x.x.x.x.x.x.x.x.", "A", 3, 2), "power": ("x.x.x.x.x.x.x.x.", "R", 2, 1), "sitar": ("x..x..x.x.......", "A", 3, 3),
     "fiddle": ("x...x...x...x...", "A", 4, 4), "strings": ("x...............", "C", 3, 16),
-    "supersaw": ("x.....x.....x...", "C", 4, 1.5), "pad": ("x...............", "C", 3, 16), "lead": ("xxxxxxxxxxxxxxxx", "A", 4, 1),
+    "supersaw": ("x.....x.....x...", "C", 4, 1.5), "pad": ("x...............", "C", 3, 16), "softlead": ("x..x..x...x.x...", "A", 4, 2.2), "lead": ("xxxxxxxxxxxxxxxx", "A", 4, 1),
     "chip": ("x.x.x.x.x.x.x.x.", "A", 4, 1), "piano": ("x.......x.......", "C", 3, 8), "rhodes": ("x.......x.......", "C", 3, 8),
     "organ": ("..x...x...x...x.", "C", 4, 1.2), "accordion": ("x.x.x.x.x.x.x.x.", "C", 3, 1.5),
     "choir": ("x...............", "C", 3, 16), "brass": ("x.....x.....x...", "C", 3, 2), "flute": ("x...x...x...x...", "A", 4, 3),
@@ -665,7 +681,8 @@ def bar_energy(y: np.ndarray, sr: int, analysis: Analysis) -> np.ndarray:
     return vals / (med + 1e-9)
 
 
-WIDE = {"supersaw", "pad", "strings", "choir", "pluck", "lead", "organ", "brass", "rhodes", "piano"}
+LOWEST_BASS = 41.0  # Hz (low E). Lower roots vanish on most speakers, so they play an octave up
+WIDE = {"supersaw", "softlead", "pad", "strings", "choir", "pluck", "lead", "organ", "brass", "rhodes", "piano"}
 
 
 def render_note(sound: str, sr: int, freqs: tuple[float, ...], dur: float) -> np.ndarray:
@@ -717,6 +734,8 @@ def render_layers(layers: list[Layer], analysis: Analysis, sr: int, n_samples: i
                 else:
                     sym = layer.notes[hit_no % len(layer.notes)]
                     freqs = _chord_freqs(chord, layer.octave, sym, hit_no)
+                    if layer.sound in BASS and freqs[0] < LOWEST_BASS:
+                        freqs = tuple(f * 2 for f in freqs)
                     dur = step_dur * layer.length
                 hit_no += 1
                 vel = _VEL[ch] * (1 + rng.normal(0, 0.05 * humanize) if humanize else 1.0)
