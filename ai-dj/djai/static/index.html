@@ -529,19 +529,28 @@ $("surprise").addEventListener("click", async () => {
     (p.mode ? `, ${o.modes.find((m) => m.name === p.mode).label}` : "") + (p.voice ? `, voice: ${p.voice.preset || "natural"}${p.voice.harmony ? " + " + p.voice.harmony : ""}` : "") +
     (Object.keys(p.fx).length ? `, fx: ${Object.keys(p.fx).join(", ")}` : "") + (p.add ? `, + ${p.add[0]}` : "");
 });
+let planning = null; // set while Claude is working, so the button can cancel
 $("planBtn").addEventListener("click", async () => {
+  if (planning) return planning.abort();
   const text = $("planText").value.trim(); if (!text) return $("planText").focus();
-  $("planBtn").disabled = true; $("planOut").textContent = "Thinking…";
+  const ctl = planning = new AbortController(), t0 = Date.now(), label = $("planBtn").textContent;
+  const tick = () => { $("planOut").textContent = `Asking Claude… ${Math.round((Date.now() - t0) / 1000)}s (usually under a minute)`; };
+  $("planBtn").textContent = "Cancel"; tick();
+  const timer = setInterval(tick, 1000), limit = setTimeout(() => ctl.abort("slow"), 200000);
   try {
-    const r = await fetch("/api/plan", json({ text, id: state.song }));
-    const p = await r.json();
+    const r = await fetch("/api/plan", { ...json({ text, id: state.song }), signal: ctl.signal });
+    const p = await r.json(); clearInterval(timer);
     if (!r.ok || p.error) throw new Error(p.error || r.statusText);
     state.title = p.title || ""; await applyParams(p);
-    $("planOut").textContent = `${p.title}: ${p.explanation}`;
-  } catch (e) { $("planOut").innerHTML = `<span class="err"></span>`; $("planOut").firstChild.textContent = String(e.message || e); }
-  $("planBtn").disabled = false;
+    $("planOut").textContent = `${p.title}: ${p.explanation} Now press the Transform button.`;
+  } catch (e) {
+    clearInterval(timer);
+    const msg = !ctl.signal.aborted ? String(e.message || e) : ctl.signal.reason === "slow" ? "Claude took too long to answer. Please try again." : "Cancelled.";
+    $("planOut").innerHTML = `<span class="err"></span>`; $("planOut").firstChild.textContent = msg;
+  }
+  clearTimeout(limit); $("planBtn").textContent = label; planning = null;
 });
-$("planText").addEventListener("keydown", (e) => { if (e.key === "Enter") $("planBtn").click(); });
+$("planText").addEventListener("keydown", (e) => { if (e.key === "Enter" && !planning) $("planBtn").click(); });
 
 // ------------------------------------------------------------ loading songs
 function updateGo() {

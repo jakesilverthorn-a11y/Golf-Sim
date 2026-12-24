@@ -3,10 +3,10 @@ genre or describe one, tweak tempo/key/instruments, listen."""
 
 from __future__ import annotations
 
+import logging
 import os
 import tempfile
 import threading
-import traceback
 import uuid
 from importlib import resources
 
@@ -16,6 +16,7 @@ from . import genres as genre_lib
 from . import settings
 from .instruments import CATEGORIES, DEFAULT_PARTS, VOICES, Layer, default_layer
 
+log = logging.getLogger("djai")
 ALLOWED = {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac", ".aiff", ".aif", ".opus", ".wma"}
 
 
@@ -28,6 +29,7 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
     songs: dict[str, dict] = {}  # id -> {"path", "name", "analysis"}
     jobs: dict[str, dict] = {}
     lock = threading.Lock()
+    rendering = threading.Lock()  # one remix at a time: two at once can use up all the memory
     settings.apply()
 
     def _song(song_id: str) -> dict:
@@ -90,6 +92,7 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
 
     @app.post("/api/plan")
     def plan():
+        from .claude import explain
         from .producer import plan_remix
 
         body = request.get_json(force=True) or {}
@@ -102,10 +105,8 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
         try:
             return jsonify(plan_remix(text, analysis))
         except Exception as e:
-            msg = f"{type(e).__name__}: {e}"
-            if "api_key" in str(e).lower() or "authentication" in type(e).__name__.lower():
-                msg += " (add your Anthropic API key in Settings)"
-            return jsonify({"error": msg}), 502
+            log.exception("AI producer failed")
+            return jsonify({"error": explain(e)}), 502
 
     @app.get("/api/settings")
     def get_settings():
@@ -143,6 +144,13 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
         return send_from_directory(os.path.dirname(path), os.path.basename(path))
 
     def _run(job_id: str, song_path: str, params: dict) -> None:
+        if rendering.locked():
+            with lock:
+                jobs[job_id]["log"].append("waiting for the remix before this one to finish")
+        with rendering:
+            _render(job_id, song_path, params)
+
+    def _render(job_id: str, song_path: str, params: dict) -> None:
         job = jobs[job_id]
 
         def say(msg: str) -> None:
@@ -173,12 +181,11 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
             with lock:
                 job.update(status="error", error=str(e))
         except Exception as e:
-            traceback.print_exc()
-            msg = f"{type(e).__name__}: {e}"
-            if "api_key" in str(e).lower() or "authentication" in type(e).__name__.lower():
-                msg += " (add your Anthropic API key in Settings)"
+            from .claude import explain
+
+            log.exception("remix failed")
             with lock:
-                job.update(status="error", error=msg)
+                job.update(status="error", error=explain(e))
 
     @app.post("/api/transform")
     def start_transform():

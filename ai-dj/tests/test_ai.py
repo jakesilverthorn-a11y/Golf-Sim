@@ -81,3 +81,69 @@ def test_design_genre_sanitises_claude_output():
     assert g.layers[1].pattern.startswith("xx.x") and g.layers[1].notes == "A" and g.layers[1].octave == 5
     assert g.sidechain <= 0.85
     assert all(layer.sound in VOICES for layer in g.layers)
+
+
+def _count(node, key):
+    if isinstance(node, dict):
+        return (key in node) + sum(_count(v, key) for v in node.values())
+    return sum(_count(v, key) for v in node) if isinstance(node, list) else 0
+
+
+def test_requests_fit_claudes_limits_and_errors_are_plain():
+    """The real library builds the real request; only the network is replaced."""
+    import json
+
+    import anthropic
+    import httpx2
+    import pytest
+
+    from djai import claude
+    from djai.producer import plan_remix
+
+    seen = []
+
+    def client(status, body):
+        def reply(request):
+            seen.append(json.loads(request.content))
+            return httpx2.Response(status, json=body)
+
+        return anthropic.Anthropic(api_key="test", max_retries=0, http_client=httpx2.Client(transport=httpx2.MockTransport(reply)))
+
+    def error(status, kind, message):
+        return client(status, {"type": "error", "error": {"type": kind, "message": message}})
+
+    for call in (plan_remix, design_genre):
+        with pytest.raises(anthropic.AuthenticationError) as e:
+            call("sped up dance EDM", client=error(401, "authentication_error", "invalid x-api-key"))
+        assert "Settings" in claude.explain(e.value)
+        body = seen[-1]
+        schema = body["output_config"]["format"]["schema"]
+        assert body["output_config"]["effort"] == "low"
+        for obj in [schema, *schema.get("$defs", {}).values()]:
+            assert set(obj.get("properties", {})) == set(obj.get("required", []))  # nothing optional
+        assert _count(schema, "anyOf") <= 16
+    with pytest.raises(anthropic.BadRequestError) as e:
+        plan_remix("x", client=error(400, "invalid_request_error", "Your credit balance is too low"))
+    assert "credit" in claude.explain(e.value)
+    answer = {
+        "title": "Levels Up", "explanation": "fast", "genre": "edm", "custom_style": "", "drums_from": "none",
+        "instruments_from": "none", "mode": "none", "intensity": 1, "bpm": 128, "tempo": None, "pitch": 0, "varispeed": 0,
+        "voice": {"preset": "natural", "pitch": 0, "autotune": 0, "harmony": "none", "double": False, "reverb": 0, "colour": "none", "level": 1},
+        "stems": {"vocals": None, "drums": None, "bass": None, "other": None}, "add": [], "effects": [],
+        "builds": True, "intro_bars": 0, "outro_bars": 0,
+    }
+    p = plan_remix("sped up dance EDM like avicii", client=client(200, {
+        "id": "m", "type": "message", "role": "assistant", "model": claude.MODEL, "stop_reason": "end_turn", "stop_sequence": None,
+        "content": [{"type": "text", "text": json.dumps(answer)}], "usage": {"input_tokens": 1, "output_tokens": 1}}))
+    assert p["genre"] == "edm" and p["bpm"] == 128
+
+
+def test_claude_is_given_a_short_time_limit(monkeypatch):
+    import anthropic
+
+    from djai import claude
+
+    made = {}
+    monkeypatch.setattr(anthropic, "Anthropic", lambda **kw: made.update(kw) or FakeAnthropic())
+    design_genre("surf rock")
+    assert made["timeout"] * (made["max_retries"] + 1) <= 200 and made["timeout"] == claude.TIMEOUT

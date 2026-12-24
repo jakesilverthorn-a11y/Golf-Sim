@@ -11,17 +11,16 @@ from __future__ import annotations
 import json
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
+from .claude import Form, ask
 from .genres import GENRES, Genre
 from .instruments import VOICES
-
-MODEL = "claude-opus-5-5"
 
 Sound = Literal[tuple(sorted(VOICES))]  # type: ignore[valid-type]
 
 
-class LayerSpec(BaseModel):
+class LayerSpec(Form):
     sound: Sound
     pattern: str = Field(description="16 chars per bar (32/64 for multi-bar loops). X accent, x hit, - ghost, . rest")
     notes: str = Field(description="tonal voices only: cycles per hit. R root, 3, 5, 7, 8 octave, C chord, A arpeggio. Use R for drums")
@@ -32,7 +31,7 @@ class LayerSpec(BaseModel):
     follow_energy: bool
 
 
-class GenreSpec(BaseModel):
+class GenreSpec(Form):
     name: str = Field(description="short lowercase slug, e.g. surfrock")
     description: str
     bpm_min: float
@@ -86,23 +85,7 @@ parts -10..-20 dB. Choose a bpm range typical for the style. Here are three buil
 
 def design_genre(description: str, client=None) -> Genre:
     """Ask Claude for a genre preset matching a free-text style description."""
-    import anthropic
-
-    client = client or anthropic.Anthropic()
-    response = client.beta.messages.parse(
-        model=MODEL,
-        max_tokens=16000,
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
-        system=SYSTEM,
-        messages=[{"role": "user", "content": f"Design a preset for this style: {description}"}],
-        output_format=GenreSpec,
-    )
-    if response.stop_reason == "refusal":
-        raise RuntimeError("Claude declined to design this style; try describing it differently")
-    spec: GenreSpec | None = response.parsed_output
-    if spec is None:
-        raise RuntimeError(f"no preset returned (stop reason: {response.stop_reason})")
+    spec = ask(SYSTEM, f"Design a preset for this style: {description}", GenreSpec, client)
     return spec_to_genre(spec)
 
 

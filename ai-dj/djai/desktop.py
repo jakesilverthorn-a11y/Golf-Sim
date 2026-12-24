@@ -98,6 +98,20 @@ def _serve(app, port: int) -> None:
     make_server("127.0.0.1", port, app, threaded=True).serve_forever()
 
 
+def _log_to_file() -> None:
+    """Keep problems in a small file: the app has no console window to show them in."""
+    import logging
+    from logging.handlers import RotatingFileHandler
+
+    try:
+        settings.config_dir().mkdir(parents=True, exist_ok=True)
+        handler = RotatingFileHandler(settings.config_dir() / "ai-dj.log", maxBytes=500_000, backupCount=1, encoding="utf-8")
+    except OSError:
+        return
+    handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+    logging.getLogger("djai").addHandler(handler)
+
+
 def self_test() -> int:
     """Headless check that a packaged build has everything it needs (used by the build pipeline)."""
     import numpy as np
@@ -135,6 +149,8 @@ def main(argv: list[str] | None = None) -> int:
     import webview
 
     from .web import create_app
+
+    _log_to_file()
 
     workdir = tempfile.mkdtemp(prefix="ai-dj-")
     app = create_app(workdir, desktop=True)

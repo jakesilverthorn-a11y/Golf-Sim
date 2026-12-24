@@ -12,12 +12,12 @@ from __future__ import annotations
 import json
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
+from .claude import Form, ask
 from .genres import GENRES
 from .instruments import VOICES
 from .pipeline import EFFECTS, MODES
-from .stylist import MODEL
 from .voice import COLOURS, HARMONIES, PRESETS
 
 GenreName = Literal[tuple(["none", *GENRES])]  # type: ignore[valid-type]
@@ -29,7 +29,7 @@ Sound = Literal[tuple(sorted(VOICES))]  # type: ignore[valid-type]
 EffectName = Literal[tuple(EFFECTS)]  # type: ignore[valid-type]
 
 
-class VoicePlan(BaseModel):
+class VoicePlan(Form):
     preset: VoiceName = "natural"
     pitch: float = Field(0, description="extra semitones on top of the preset, usually 0")
     autotune: float = Field(0, description="0 off .. 1 hard robotic")
@@ -40,19 +40,19 @@ class VoicePlan(BaseModel):
     level: float = Field(1, description="0 removes vocals, 1 as recorded")
 
 
-class StemPlan(BaseModel):
+class StemPlan(Form):
     vocals: float | None = Field(None, description="override vocal level (null = genre default)")
     drums: float | None = None
     bass: float | None = None
     other: float | None = None
 
 
-class EffectPlan(BaseModel):
+class EffectPlan(Form):
     name: EffectName
     amount: float = Field(0.5, description="0..1")
 
 
-class RemixPlan(BaseModel):
+class RemixPlan(Form):
     title: str = Field(description="a short fun name for this remix")
     explanation: str = Field(description="one or two sentences on what you set and why")
     genre: GenreName
@@ -97,26 +97,10 @@ Catalogue:
 
 def plan_remix(request: str, analysis: dict | None = None, client=None) -> dict:
     """Ask Claude for a remix plan. Returns params in the app's /api/transform shape."""
-    import anthropic
-
-    client = client or anthropic.Anthropic()
     content = f"Remix request: {request}"
     if analysis:
         content += f"\nSong analysis: {json.dumps(analysis)}"
-    response = client.beta.messages.parse(
-        model=MODEL,
-        max_tokens=16000,
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
-        system=SYSTEM,
-        messages=[{"role": "user", "content": content}],
-        output_format=RemixPlan,
-    )
-    if response.stop_reason == "refusal":
-        raise RuntimeError("Claude declined this request; try describing it differently")
-    plan: RemixPlan | None = response.parsed_output
-    if plan is None:
-        raise RuntimeError(f"no plan returned (stop reason: {response.stop_reason})")
+    plan = ask(SYSTEM, content, RemixPlan, client)
     return plan_to_params(plan)
 
 

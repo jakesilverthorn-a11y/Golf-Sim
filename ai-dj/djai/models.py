@@ -73,5 +73,9 @@ def session(name: str, progress: Callable[[str], None] | None = None):
 
             so = ort.SessionOptions()
             so.log_severity_level = 3
+            # give memory back after every run: keeping it (the default) held 10 GB or more by the
+            # end of a song, enough to bring a 16 GB computer to a standstill
+            so.enable_cpu_mem_arena = False
+            so.enable_mem_pattern = False
             _sessions[name] = ort.InferenceSession(fetch(name, progress), so, providers=["CPUExecutionProvider"])
         return _sessions[name]

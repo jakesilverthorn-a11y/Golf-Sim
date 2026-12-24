@@ -82,3 +82,33 @@ def test_plan_needs_a_key(tmp_path, monkeypatch):
     r = c.post("/api/plan", json={"text": "make it nightcore"})
     assert r.status_code == 400 and "Anthropic" in r.get_json()["error"]
     assert c.post("/api/plan", json={"text": ""}).status_code == 400
+
+
+def test_remixes_run_one_at_a_time(song, tmp_path, monkeypatch):
+    import threading
+
+    from djai import pipeline
+
+    running, most, guard = [0], [0], threading.Lock()
+
+    def slow(*a, **k):
+        with guard:
+            running[0] += 1
+            most[0] = max(most[0], running[0])
+        time.sleep(0.3)
+        with guard:
+            running[0] -= 1
+        raise RuntimeError("done")
+
+    monkeypatch.setattr(pipeline, "transform", slow)
+    c = create_app(str(tmp_path / "work")).test_client()
+    wav = tmp_path / "s.wav"
+    save(str(wav), song[:, : SR * 8], SR)
+    sid = c.post("/api/upload", data={"file": (io.BytesIO(wav.read_bytes()), "s.wav")}, content_type="multipart/form-data").get_json()["id"]
+    jobs = [c.post("/api/transform", json={"id": sid, "genre": "edm"}).get_json()["job"] for _ in range(2)]
+    for _ in range(100):
+        got = [c.get(f"/api/jobs/{j}").get_json() for j in jobs]
+        if all(g["status"] != "running" for g in got):
+            break
+        time.sleep(0.1)
+    assert [g["status"] for g in got] == ["error", "error"] and most[0] == 1
