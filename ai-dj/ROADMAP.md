@@ -4,7 +4,8 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## Waiting to hear back
 
-- Progressive house (Avicii style): new, only measured so far.
+- Tighter vocal timing, and whether a key two semitones higher suits the remix (sent both).
+- `install.ps1` on a real Windows PC: only its syntax and its download address were checked.
 - EDM with more bass and a proper ending; tropical house rebuilt from Kygo breakdowns.
 - AI producer after the fix: not yet tried with a real key.
 
@@ -20,6 +21,8 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## Done
 
+- Vocal timing: words land on the beat (median lateness 20 ms to 0), with a Timing slider.
+- One-line Windows installer and updater.
 - Progressive house (Avicii style): guitar verses, piano and saws in the drop, a one-bar riff repeated and answered.
 - Songs are only separated once, even after closing the app (last five kept).
 - AI producer fixed: request within Claude's limits, time limit, Cancel, plain errors.
@@ -30,6 +33,7 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## What listeners said
 
+- Avicii version: "getting a lot better"; vocal timing can still improve, and a pitch change is welcome if it helps.
 - Singer and music must speed up together; no beat tacked on before the intro.
 - Vocals sounded distant and the remix did not flow.
 - EDM needs more bass on the drop; the ending must not chop off.

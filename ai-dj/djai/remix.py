@@ -26,6 +26,7 @@ from .analysis import Chord, Analysis, retime
 from .audio import fit_length
 from .genres import Genre
 from .instruments import Layer, glide_line, render_layers, render_note, role
+from .timing import tighten
 
 PHRASE = 8
 DJ_KIT = [
@@ -913,7 +914,7 @@ def _ring_out(mix: np.ndarray, i: int, j: int) -> None:
 def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: list[Layer], *, rate: float, beat_mult: float,
           semitones: float = 0.0, gains: dict[str, float] | None = None, intensity: float = 1.0, builds: bool = False,
           intro: int = 0, outro: int = 0, voice=None, overlay: bool = False,
-          closeness: float = 0.75, fixed: frozenset = frozenset(),
+          closeness: float = 0.75, timing: float = 0.85, fixed: frozenset = frozenset(),
           say=lambda m: None, notes: list[str] | None = None) -> tuple[np.ndarray, Analysis, list[Section]]:
     """Returns (mix before mastering, analysis of the result, its sections). `voice` re-voices the vocal stem.
 
@@ -928,6 +929,13 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     stems, a = warp_stems(stems, sr, a, rate, semitones, say)
     if beat_mult != 1.0:
         a = retime(a, 1.0, 0, beat_mult)
+    if timing > 0 and not overlay and gains["vocals"] > 0 and any(role(l.sound) == "drums" for l in g.layers):
+        # a steady dance beat asks for tighter singing than a band, and a swung one has no straight grid
+        ease = (1.0 if g.category == "Electronic" else 0.6) * (0.5 if g.swing > 0.05 or g.shuffle else 1.0)
+        stems["vocals"], moved = tighten(stems["vocals"], sr, a.beats, min(1.0, timing) * ease)
+        if moved:
+            say("nudging the singer's words onto the beat")
+            notes.append(f"vocal timing: words moved {1000 * moved:.0f} ms on average to sit on the beat")
     sections, first_sung, n_bars = plan_sections(stems, sr, a, electronic)
     if voice is not None and gains["vocals"] > 0:
         stems["vocals"] = fit_length(voice(stems["vocals"], a), stems["vocals"].shape[1])

@@ -154,6 +154,7 @@ class TransformOptions:
     builds: bool | None = None  # snare roll + riser + impact before big drops (None = genre default)
     # the original recording
     closeness: float = 0.75  # how near the singer sounds: 1 = right at your ear, 0 = as far off as the record
+    timing: float = 0.85  # how firmly the singer's words are pulled onto the new beat (0 = as sung)
     voice: VoiceOptions | None = None
     stems: dict[str, float] = field(default_factory=dict)  # vocals/drums/bass/other gain overrides
     separation: str = "auto"  # auto | neural | fast | demucs
@@ -371,7 +372,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
             stems, sr, current, style, parts, rate=rate, beat_mult=beat_mult, semitones=semitones, gains=gains,
             intensity=intensity if style is g else 1.0, builds=builds, intro=intro, outro=outro,
             voice=revoice if voice_opts else None, overlay=style is not g,
-            closeness=min(1.0, max(0.0, opts.closeness)), fixed=frozenset(by_hand), say=say, notes=notes)
+            closeness=min(1.0, max(0.0, opts.closeness)), timing=min(1.0, max(0.0, opts.timing)), fixed=frozenset(by_hand), say=say, notes=notes)
         if any(x.kind == "drop" for x in plan):
             club = True
             notes.append("dance form: quiet verse, lifted chorus, build, drop, twice; bridge and repeats left out")

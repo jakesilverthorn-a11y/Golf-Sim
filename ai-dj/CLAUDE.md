@@ -23,6 +23,7 @@ djai transform song.mp3 -g avicii -o out.mp3
 - Dance styles share one running order (`remix.make_form`) and differ in who plays
   (`arrange_club`, `arrange_tropical`, `arrange_folk`) and in the drop's lead. `Genre.form` picks.
 - The singer goes through the same time map as everything else. Never stretch one without the other.
+  On top of that `timing.tighten` nudges her words (at most 0.1 s) onto the beat.
 
 ## Rules
 

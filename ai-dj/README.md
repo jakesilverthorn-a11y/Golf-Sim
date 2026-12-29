@@ -30,7 +30,8 @@ combination, and click **Use these settings** on any result to go back to it.
    bar are read from the instruments, without the singing in the way.
 2. **Split.** Neural networks separate the song into vocals, drums, bass and everything else,
    and take the recorded room echo off the voice so the singer is close, not at the far end of a
-   hall (*Closeness* in the app, `--closeness`).
+   hall (*Closeness* in the app, `--closeness`). Her words are nudged onto the new beat, each by a
+   tenth of a second at most (*Timing*, `--timing`).
 3. **Re-time.** Each genre has a natural tempo range (EDM 124-130, country 88-118...). Every
    part of the song, *the singer included*, goes through one beat-accurate time map onto a
    perfectly steady grid at the new tempo, so nothing drifts apart. Pitch stays put.
@@ -86,6 +87,12 @@ pick the latest *AI DJ desktop app* run, and download from **Artifacts**:
 
 The warnings appear because the app isn't code-signed. Pushing a tag such as
 `ai-dj-v0.2.0` also publishes all three files on a GitHub Release.
+
+**Install or update on Windows:** paste this into PowerShell (it adds Python if needed, and shortcuts):
+
+```powershell
+irm https://raw.githubusercontent.com/jakesilverthorn-a11y/Golf-Sim/claude/ai-dj-song-transform-ggbjab/ai-dj/install.ps1 | iex
+```
 
 **Run it from source** instead: `pip install -e ".[desktop]"` then `ai-dj` (or `djai app`).
 On Linux also `pip install "pywebview[qt]"`.
@@ -196,6 +203,7 @@ effects and feed them back with `--preset`.
 | `djai/genres.py` | the 45 genre presets and genre mash-ups |
 | `djai/pipeline.py` | remix types, effects list, and the whole chain |
 | `djai/claude.py` | how the app talks to Claude: time limits, form limits, plain errors |
+| `djai/timing.py` | finds sung syllables and nudges them onto the beat |
 | `djai/producer.py` | AI producer: plain words to settings (Claude) |
 | `djai/stylist.py` | Claude designs presets from text |
 | `djai/ai.py` | MusicGen-Melody via Replicate or locally |
