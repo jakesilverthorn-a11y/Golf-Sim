@@ -132,9 +132,30 @@ _add(Genre(
 ))
 
 _add(Genre(
+    name="country_edm",
+    label="Country EDM",
+    description="A country song for the dance floor: acoustic guitar and voice, then a club drop with banjo and big saws.",
+    bpm_range=(126, 131),
+    humanize=0.15, original_drums=0.1, original_lowcut=130, sidechain=0.85, reverb=0.12, width=1.2, eq=(2.5, 0, 1),
+    layers=[
+        Layer("clubkick", FOUR_ON_FLOOR, gain_db=1),
+        Layer("clap", BACKBEAT, gain_db=-1),
+        Layer("snare", BACKBEAT, gain_db=-7),
+        Layer("openhat", OFFBEAT_8, gain_db=-2, pan=0.15),
+        Layer("bass", ".xxx.xxx.xxx.xxx", notes="R", octave=1, gain_db=-5, length=0.9),
+        Layer("supersaw", ANTHEM, notes="C", octave=4, gain_db=-9, length=1.6),
+        Layer("banjo", "x.xxx.xxx.xxx.xx", notes="A", octave=4, gain_db=-10, pan=0.3, length=1.5),
+        Layer("strum", "x...x.x.x...x.x.", notes="C", octave=3, gain_db=-12, pan=-0.3, length=3),
+    ],
+    form="folk", category="Electronic", builds=True,
+    ai_prompt="country EDM party remix, acoustic guitar and banjo, four on the floor kick, big supersaw chords, singalong chorus over the drop, 128 bpm",
+    tags=["electronic", "dance", "country"],
+))
+
+_add(Genre(
     name="progressive_house",
     label="Progressive house (Avicii style)",
-    description="Folk meets festival: strummed guitar under the voice, then a drop with stacked piano and saws and a the song's own tune as an anthem.",
+    description="Folk meets festival: strummed guitar under the voice, then a drop with stacked piano and saws and the song's own tune as an anthem.",
     bpm_range=(124, 128),
     humanize=0.15, original_drums=0.1, original_lowcut=130, sidechain=0.85, reverb=0.16, width=1.25, eq=(2.0, -0.5, 1.5),
     layers=[
@@ -637,7 +658,8 @@ def get(name: str) -> Genre:
                "motown": "soul", "r&b": "rnb", "rnb": "rnb", "8bit": "chiptune", "irish": "celtic", "latin": "salsa",
                "afrobeat": "afrobeats", "heavymetal": "metal", "punkrock": "punk", "brostep": "dubstep",
                "tropical": "tropical_house", "tropicalhouse": "tropical_house", "kygo": "tropical_house", "trophouse": "tropical_house",
-               "avicii": "progressive_house", "progressive": "progressive_house", "progressivehouse": "progressive_house",
+               "avicii": "progressive_house", "countryedm": "country_edm", "countryhouse": "country_edm", "countrydance": "country_edm",
+               "bigbootie": "edm", "progressive": "progressive_house", "progressivehouse": "progressive_house",
                "folkhouse": "progressive_house", "folktronica": "progressive_house"}
     key = aliases.get(key, key)
     if key not in GENRES:

@@ -4,6 +4,7 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## Waiting to hear back
 
+- The drop rebuilt from two DJ sets, and the new Country EDM style.
 - The rebuilt drop (EDM and Avicii style) and looser vocal phrasing: measured against a hit remix, not heard.
 - EDM with more bass and a proper ending; tropical house rebuilt from Kygo breakdowns.
 - AI producer after the fix: not yet tried with a real key.
@@ -22,7 +23,7 @@ Newest listener feedback goes first: it outranks everything below it.
 
 - Vocal timing: words land on the beat (median lateness 20 ms to 0), with a Timing slider.
 - One-line Windows installer and updater.
-- Crowd drop: one tune on one rhythm, hard pump, a sung stop, a bigger second drop.
+- Crowd drop: one tune on one rhythm, hard pump, the chorus sung over the drop, a bigger second drop.
 - Progressive house (Avicii style): guitar verses, piano and saws in the drop.
 - Songs are only separated once, even after closing the app (last five kept).
 - AI producer fixed: request within Claude's limits, time limit, Cancel, plain errors.
@@ -33,6 +34,8 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## What listeners said
 
+- The rest of that section (first drop, bars 9-16) was "not at all in part with the song": the voice was
+  missing there. In the DJ sets they sent, the singer is over the full drop in exactly those bars.
 - Chopped-up vocals answering the lead in the drop: "very weird", "very random". Removed; keep the tune going.
 - Both keys work for "Young and Beautiful"; two semitones up is good.
 - Tightened vocals were still a bit stiff: phrases now move whole and keep most of their inner feel.

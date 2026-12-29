@@ -10,7 +10,7 @@ second song, and layer in new instruments that follow the song's beat and chords
 
 | | Options |
 |---|---|
-| **Genre** (45) | Electronic: EDM, house, progressive house (Avicii style), tropical house (Kygo style), synthwave, techno, tech house, trance, dubstep, drum & bass, future bass, UK garage, hardstyle, Jersey club, chiptune. Hip-hop & R&B: boom bap, trap, phonk, drill, R&B. Latin & global: reggae, reggaeton, moombahton, afrobeats, amapiano, dancehall, bossa nova, salsa, Celtic. Band & acoustic: country, rock, disco, bluegrass, metal, punk, funk, soul, gospel, blues, jazz, unplugged, piano ballad, orchestral. Chill: lo-fi, ambient. Or describe any style and Claude designs it. |
+| **Genre** (46) | Electronic: EDM, country EDM, house, progressive house (Avicii style), tropical house (Kygo style), synthwave, techno, tech house, trance, dubstep, drum & bass, future bass, UK garage, hardstyle, Jersey club, chiptune. Hip-hop & R&B: boom bap, trap, phonk, drill, R&B. Latin & global: reggae, reggaeton, moombahton, afrobeats, amapiano, dancehall, bossa nova, salsa, Celtic. Band & acoustic: country, rock, disco, bluegrass, metal, punk, funk, soul, gospel, blues, jazz, unplugged, piano ballad, orchestral. Chill: lo-fi, ambient. Or describe any style and Claude designs it. |
 | **Genre mash-up** | drums from one genre, instruments from another; genre intensity 0-150%; swing; build-ups before drops |
 | **Remix type** (18) | slowed, slowed + reverb, sped up, nightcore, vaporwave, chopped & screwed, 8D audio, instrumental/karaoke, a cappella, drumless, no bass, extended DJ mix, glitch/stutter, tape-stop ending, reversed, old radio, underwater |
 | **Voice** (21 presets) | deeper, higher, masculine, feminine, child, chipmunk, giant, demon, robot, hard auto-tune, pop polish, alien, vocoder, whisper, choir, angelic, telephone, old radio, megaphone, stadium. Plus separate controls for pitch, character (formants), auto-tune amount, harmonies (third, fifth, octaves, choir), double-tracking, voice reverb/echo, tone colour, vocal level |
@@ -50,9 +50,10 @@ combination, and click **Use these settings** on any result to go back to it.
    sixteenth (only in the drop), pan flutes in octaves that glide and slide down at the end of the
    phrase, percussion arriving piece by piece, and a second verse that keeps a light beat.
    Progressive house follows published recreations of Avicii's songs: strummed guitar under the
-   voice, then piano and saws. EDM and progressive house share a drop built for a crowd: lead and
-   chords hit one rhythm, playing the song's own chorus tune; everything ducks under the kick; the music stops for one sung bar and slams back in; and
-   the second drop is longer and bigger than the first.
+   voice, then piano and saws. EDM, country EDM and progressive house
+   share a drop modelled on 13 drops measured in two DJ sets: a riff made from the song's own chorus
+   tune for seven bars, one bar where drums and bass stop and she leads in, then the chorus sung
+   over the full drop. The build has rolling drums and no bass, and the second drop is longer.
 5. **Re-voice.** The vocals can be pitch-shifted with or without their formants, auto-tuned
    to the song's key, harmonised in key, vocoded against the chords, and more.
 6. **Colour.** Genre effects: sidechain pumping for EDM, vinyl crackle for lo-fi, slap-back

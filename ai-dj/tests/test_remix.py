@@ -302,7 +302,7 @@ def test_drop_lead_is_the_songs_tune_on_one_rhythm():
     assert remix.anthem_line([[]] * 4, 2, "major", chords) == [[]] * 4
 
 
-@pytest.mark.parametrize("name", ["edm", "avicii"])
+@pytest.mark.parametrize("name", ["edm", "avicii", "country edm"])
 def test_big_drop_stops_for_the_crowd_then_grows(name):
     g = genres.get(name)
     S = remix.Section
@@ -310,13 +310,16 @@ def test_big_drop_stops_for_the_crowd_then_grows(name):
     parts = remix._club_parts(g.layers, secs, [], g.form)
     at = lambda b: {l.sound for l in parts if b in l.bars}  # noqa: E731
     assert {"clubkick", "clap", "bass", "supersaw"} <= at(24) and "pad" not in at(24)
-    assert at(31) <= {"riser", "snareroll"} and {"clubkick", "ride", "impact"} <= at(32)
+    # she leads in on bar eight: drums and bass stop, the riff plays on; then everything lands again
+    assert not at(31) & {"clubkick", "clap", "bass", "ride"} and "supersaw" in at(31) and {"clubkick", "ride", "impact", "bass"} <= at(32)
+    assert not any(b in l.bars for b in range(16, 24) for l in parts if l.sound in ("sub", "bass", "clubkick"))  # no low end in the build
     assert "ride" not in at(24) and "uplifter" in at(19)
     form = remix.make_form([S(0, 8, 0), S(8, 24, 2), S(24, 40, 3), S(40, 56, 2), S(56, 72, 3)], 7, 72, 0, 0, True, 16, {}, 71, 72, g.form)
     drops = [s for s in form.sections if s.kind == "drop"]
     assert [s.end - s.start for s in drops] == [16, 24]
-    for s in drops:
-        assert form.sung[s.start + 7] and not form.sung[s.start]
+    for s in drops:  # the riff alone for seven bars, then the chorus over the full drop to the end
+        assert not any(form.sung[s.start : s.start + 7]) and all(form.sung[s.start + 7 : s.end])
+        assert form.order[s.start + 7] + 1 == form.order[s.start + 8]  # her pick-up runs straight into the line
 
 
 def test_everything_ducks_under_the_kick_in_a_big_drop(song40):

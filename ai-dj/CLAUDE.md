@@ -25,6 +25,10 @@ djai transform song.mp3 -g avicii -o out.mp3
 - A drop is one idea, not a pile of parts: one rhythm, the song's own tune, kick on top
   (`remix.crowd_drop`, `anthem_line`). A hit remix measured, relative to the drop's total level:
   30-120 Hz -3, 120-1000 Hz about -8, 4-14 kHz -7 to -10 dB, bass ducked about 15 dB on each kick.
+- Two DJ sets (74 drops found, 13 taken apart; medians): bass gone for the 6-8 bars before, back 13-15 dB
+  up; drop about 16 bars; riff alone for 7 bars, drums cut in bar 8, voice over the full drop in bars 9-16
+  (10 of 13) with new words, not the build's; the riff's bars are 0.9 alike. Relative to the drop: drums
+  -5, synth 120-600 Hz -13 to -16, voice -5 to -8; build drums -13. Check new drops against these.
 - The singer goes through the same time map as everything else. Never stretch one without the other.
   On top of that `timing.tighten` nudges her words (at most 0.1 s) onto the beat.
 
