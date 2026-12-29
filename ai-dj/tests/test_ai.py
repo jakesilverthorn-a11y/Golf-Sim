@@ -147,3 +147,9 @@ def test_claude_is_given_a_short_time_limit(monkeypatch):
     monkeypatch.setattr(anthropic, "Anthropic", lambda **kw: made.update(kw) or FakeAnthropic())
     design_genre("surf rock")
     assert made["timeout"] * (made["max_retries"] + 1) <= 200 and made["timeout"] == claude.TIMEOUT
+
+
+def test_producer_knows_which_style_is_which_artists():
+    from djai.producer import SYSTEM
+
+    assert "Avicii style" in SYSTEM and "Kygo style" in SYSTEM

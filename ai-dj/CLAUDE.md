@@ -1,0 +1,36 @@
+# AI DJ: notes for whoever works on this next
+
+A desktop app (Windows first) that turns a song into a remix: genre, tempo, voice, instruments,
+effects. Python package `djai`; `README.md` explains what it does and has the code map;
+`ROADMAP.md` has what is done, what is next and what listeners said.
+
+## Commands
+
+```bash
+pip install -e ".[dev]"                                # needs ffmpeg
+OMP_NUM_THREADS=1 python -m pytest -q -n 4 tests       # about 4 minutes, offline, no keys
+python -m djai.desktop --self-test                     # what a packaged build must be able to do
+djai transform song.mp3 -g avicii -o out.mp3
+```
+
+## How the sound is decided
+
+- Real songs beat test tones. Judge a change on a full song with singing, by measuring: level per
+  section, voice against band, beats heard against the grid, bass energy, the ending.
+- Measurements are not listening. Say "measured", never "sounds good"; the user's ears decide.
+- New styles come from published breakdowns or a measured reference, not from guesses. Copy how a
+  style is built, never a particular song's melody or recording.
+- Dance styles share one running order (`remix.make_form`) and differ in who plays
+  (`arrange_club`, `arrange_tropical`, `arrange_folk`) and in the drop's lead. `Genre.form` picks.
+- The singer goes through the same time map as everything else. Never stretch one without the other.
+
+## Rules
+
+- Never commit songs, stems or renders. Never put a key in code, logs or tests.
+- The voice changer alters the singer's own voice. It must not imitate other real singers.
+- All requests to Claude go through `djai/claude.py`. Forms there may have at most 24 optional
+  fields and 16 "or null" fields on this model; `Form` makes every field required.
+- Memory matters: people run this on 16 GB. A full remix peaks near 5 GB. Keep the ONNX memory
+  arena off (`models.session`) and render one remix at a time (`web.py`).
+- Windows: window icons must be `.ico`; the app has no console, so problems go to
+  `%APPDATA%\AI DJ\ai-dj.log`.

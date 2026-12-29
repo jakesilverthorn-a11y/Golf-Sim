@@ -76,7 +76,7 @@ class RemixPlan(Form):
 
 def _catalogue() -> str:
     return json.dumps({
-        "genres": {g.name: g.description for g in GENRES.values()},
+        "genres": {g.name: f"{g.label}: {g.description}" for g in GENRES.values()},
         "remix_types": {k: m.description for k, m in MODES.items()},
         "voices": {k: v.get("label", k) for k, v in PRESETS.items()},
         "effects": {k: label for k, (label, _) in EFFECTS.items()},

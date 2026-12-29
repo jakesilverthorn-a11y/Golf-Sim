@@ -37,7 +37,7 @@ class Genre:
     width: float = 1.0
     bitcrush: int = 0  # bit depth for a crunchy digital sound (0 = off)
     builds: bool = False  # add build-ups (snare roll, riser) before big drops
-    form: str = "festival"  # how a dance remix is dressed: festival (big synths) or tropical (soft plucks, piano)
+    form: str = "festival"  # how a dance remix is dressed: festival (big synths), tropical (soft plucks, piano) or folk (guitar, piano, stacked lead)
     ai_prompt: str = ""
     tags: list[str] = field(default_factory=list)
     category: str = "Other"
@@ -128,6 +128,28 @@ _add(Genre(
     form="tropical", category="Electronic", builds=True,
     ai_prompt="tropical house, gliding pan flute lead, warm piano and strings, finger snaps, tambourine, relaxed four on the floor beat, 100 bpm, sunny, uplifting, melodic",
     tags=["electronic", "dance", "summer"],
+))
+
+_add(Genre(
+    name="progressive_house",
+    label="Progressive house (Avicii style)",
+    description="Folk meets festival: strummed guitar under the voice, then a drop with stacked piano and saws and a bright, singable riff.",
+    bpm_range=(124, 128),
+    humanize=0.15, original_drums=0.1, original_lowcut=130, sidechain=0.6, reverb=0.16, width=1.25, eq=(2.0, -0.5, 1.5),
+    layers=[
+        Layer("kick", FOUR_ON_FLOOR, gain_db=-1),
+        Layer("clap", BACKBEAT, gain_db=-5),
+        Layer("snare", BACKBEAT, gain_db=-11),
+        Layer("openhat", OFFBEAT_8, gain_db=-12, pan=0.15),
+        Layer("shaker", SIXTEENTHS, gain_db=-19, pan=-0.25),
+        Layer("bass", ".xxx.xxx.xxx.xxx", notes="R", octave=1, gain_db=-5, length=0.9),
+        Layer("piano", "X..X..X...X..X..", notes="C", octave=4, gain_db=-7, length=2.4),
+        Layer("supersaw", "X..X..X...X..X..", notes="C", octave=4, gain_db=-10, length=2.0),
+        Layer("strum", "x...x.x.x...x.x.", notes="C", octave=3, gain_db=-12, pan=-0.3, length=3),
+    ],
+    form="folk", category="Electronic", builds=True,
+    ai_prompt="melodic progressive house with folk influences, acoustic guitar strumming, piano chords, bright layered synth lead, four on the floor, uplifting festival anthem, 126 bpm",
+    tags=["electronic", "dance", "folk"],
 ))
 
 _add(Genre(
@@ -614,7 +636,9 @@ def get(name: str) -> Genre:
                "ballad": "piano_ballad", "unplugged": "acoustic", "cinematic": "orchestral", "orchestra": "orchestral",
                "motown": "soul", "r&b": "rnb", "rnb": "rnb", "8bit": "chiptune", "irish": "celtic", "latin": "salsa",
                "afrobeat": "afrobeats", "heavymetal": "metal", "punkrock": "punk", "brostep": "dubstep",
-               "tropical": "tropical_house", "tropicalhouse": "tropical_house", "kygo": "tropical_house", "trophouse": "tropical_house"}
+               "tropical": "tropical_house", "tropicalhouse": "tropical_house", "kygo": "tropical_house", "trophouse": "tropical_house",
+               "avicii": "progressive_house", "progressive": "progressive_house", "progressivehouse": "progressive_house",
+               "folkhouse": "progressive_house", "folktronica": "progressive_house"}
     key = aliases.get(key, key)
     if key not in GENRES:
         raise KeyError(f"unknown genre '{name}'. Built in: {', '.join(GENRES)}. Or use --style to describe one.")

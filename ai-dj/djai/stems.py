@@ -11,14 +11,16 @@ from __future__ import annotations
 
 from typing import Callable
 
+import glob
 import hashlib
+import os
 from collections import OrderedDict
 
 import librosa
 import numpy as np
 from scipy import fft as sfft
 
-from . import models
+from . import models, settings
 
 STEMS = ("vocals", "drums", "bass", "other")
 BASS_CUTOFF = 140.0
@@ -43,11 +45,15 @@ def separate(y: np.ndarray, sr: int, method: str = "auto", progress: Callable[[s
     if key in _CACHE:
         say("using the stems already separated for this song")
         _CACHE.move_to_end(key)
-        return {k: v.astype(np.float32) / 32767 * peak for k, (v, peak) in _CACHE[key].items()}
+        return {k: _unpack(*v) for k, v in _CACHE[key].items()}
+    if method != "fast" and (saved := _recall(_file_key(y, sr), STEMS, y.shape[1])):
+        say("using the stems saved from the last time you used this song")
+        return _remember(key, saved)
     out, cacheable = None, True
     if method == "neural" or (method == "auto" and models.runtime_available()):
         try:
             out = _separate_neural(y, sr, say)
+            _keep(_file_key(y, sr), out, sr)
         except Exception as e:
             if method == "neural":
                 raise
@@ -59,14 +65,78 @@ def separate(y: np.ndarray, sr: int, method: str = "auto", progress: Callable[[s
     if out is None:
         say("separating vocals, drums, bass and instruments (basic splitter)")
         out = _separate_fast(y, sr)
-    if cacheable:
-        packed = {}
-        for k, v in out.items():
-            peak = float(np.abs(v).max()) or 1.0
-            packed[k] = (np.round(v / peak * 32767).astype(np.int16), peak)
-        _CACHE[key] = packed
-        while len(_CACHE) > 2:
-            _CACHE.popitem(last=False)
+    return _remember(key, out) if cacheable else out
+
+
+def _pack(v: np.ndarray) -> tuple[np.ndarray, float]:
+    peak = float(np.abs(v).max()) or 1.0
+    return np.round(v / peak * 32767).astype(np.int16), peak
+
+
+def _unpack(v: np.ndarray, peak: float) -> np.ndarray:
+    return v.astype(np.float32) / 32767 * peak
+
+
+def _remember(key: str, stems: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """Returns what a later look-up will give, to the bit: the dry vocal is filed under its sound."""
+    _CACHE[key] = {k: _pack(v) for k, v in stems.items()}
+    while len(_CACHE) > 2:
+        _CACHE.popitem(last=False)
+    return {k: _unpack(*v) for k, v in _CACHE[key].items()}
+
+
+# ---- on disk, so a song only has to be taken apart once, even after the app is closed
+KEPT = 10  # five songs (each has its stems and its dry vocal), about 100 MB a song
+
+
+def _file_key(y: np.ndarray, sr: int) -> str:
+    return hashlib.sha1(f"1-{sr}-".encode() + np.ascontiguousarray(y).tobytes()).hexdigest()[:20]
+
+
+def stems_dir() -> str:
+    return os.path.join(settings.config_dir(), "stems")
+
+
+def _keep(key: str, stems: dict[str, np.ndarray], sr: int) -> None:
+    """Save stems as FLAC and forget the songs used longest ago. Never fatal: it is only a shortcut."""
+    import soundfile as sf
+
+    try:
+        os.makedirs(stems_dir(), exist_ok=True)
+        for name, v in stems.items():
+            x, peak = _pack(v)
+            path = os.path.join(stems_dir(), f"{key}.{name}.flac")
+            with sf.SoundFile(path + ".part", "w", sr, 2, "PCM_16", format="FLAC") as f:
+                f.comment = repr(peak)
+                f.write(x.T)
+            os.replace(path + ".part", path)
+        songs: dict[str, float] = {}
+        for p in glob.glob(os.path.join(glob.escape(stems_dir()), "*.flac")):
+            k = os.path.basename(p).split(".")[0]
+            songs[k] = max(songs.get(k, 0), os.path.getmtime(p))
+        for k in sorted((k for k in songs if k != key), key=songs.get, reverse=True)[KEPT - 1 :]:
+            for p in glob.glob(os.path.join(glob.escape(stems_dir()), f"{k}.*")):
+                os.remove(p)
+    except (OSError, RuntimeError):
+        pass
+
+
+def _recall(key: str, names: tuple[str, ...], n: int) -> dict[str, np.ndarray] | None:
+    import soundfile as sf
+
+    out = {}
+    try:
+        for name in names:
+            path = os.path.join(stems_dir(), f"{key}.{name}.flac")
+            if not os.path.isfile(path):
+                return None
+            with sf.SoundFile(path) as f:
+                out[name] = _unpack(f.read(dtype="int16", always_2d=True).T, float(f.comment))
+            if out[name].shape != (2, n):
+                return None
+            os.utime(path)
+    except (OSError, RuntimeError, ValueError):
+        return None
     return out
 
 
@@ -135,6 +205,8 @@ def dry_vocal(v: np.ndarray, sr: int, say=lambda m: None) -> np.ndarray | None:
     if not models.runtime_available() or np.abs(v).max() < 1e-3:
         return None
     key = f"dry-{sr}-{hashlib.sha1(np.ascontiguousarray(v).tobytes()).hexdigest()}"
+    if key not in _DRY and (saved := _recall(_file_key(v, sr), ("dry",), v.shape[1])):
+        _DRY[key] = saved["dry"]
     if key not in _DRY:
         try:
             src = v if sr == NEURAL_SR else librosa.resample(v, orig_sr=sr, target_sr=NEURAL_SR)
@@ -146,6 +218,7 @@ def dry_vocal(v: np.ndarray, sr: int, say=lambda m: None) -> np.ndarray | None:
             say(f"could not remove the room echo ({e})")
             return None
         _DRY[key] = (v - room).astype(np.float32)
+        _keep(_file_key(v, sr), {"dry": _DRY[key]}, sr)
         while len(_DRY) > 2:
             _DRY.popitem(last=False)
     return _DRY[key].copy()

@@ -1,0 +1,37 @@
+# AI DJ roadmap
+
+Newest listener feedback goes first: it outranks everything below it.
+
+## Waiting to hear back
+
+- Progressive house (Avicii style): new, only measured so far.
+- EDM with more bass and a proper ending; tropical house rebuilt from Kygo breakdowns.
+- AI producer after the fix: not yet tried with a real key.
+
+## Next
+
+1. **Preview.** Hear about 30 seconds around the first drop before waiting for the whole remix.
+2. **Progress and Cancel** for a remix, with time left.
+3. **Beat feel in dance verses.** Beats are heard 30-50 ms late against the grid in EDM and
+   progressive house verses (tropical: 5 ms). Find out if it is the song's own slow strings or a real lag.
+4. **More forms from research.** House, trance and future bass still use the festival arrangement.
+5. **Change one thing.** Tell the producer "more bass" or "shorter intro" about the last remix.
+6. **Remix history** that survives closing the app.
+
+## Done
+
+- Progressive house (Avicii style): guitar verses, piano and saws in the drop, a one-bar riff repeated and answered.
+- Songs are only separated once, even after closing the app (last five kept).
+- AI producer fixed: request within Claude's limits, time limit, Cancel, plain errors.
+- Memory: full remix peaks near 5 GB instead of filling a 16 GB computer.
+- Tropical house from published breakdowns of Kygo's songs; fuller bass; endings that ring out.
+- Dance form measured from a real hit remix; close, dry vocals.
+- Desktop app, voice changer, remix types, mash-ups, part editor.
+
+## What listeners said
+
+- Singer and music must speed up together; no beat tacked on before the intro.
+- Vocals sounded distant and the remix did not flow.
+- EDM needs more bass on the drop; the ending must not chop off.
+- The first tropical version did not sound like tropical house.
+- "Sped up dance EDM like avicii."

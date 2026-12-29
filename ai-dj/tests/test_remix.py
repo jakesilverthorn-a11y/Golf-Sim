@@ -273,3 +273,76 @@ def test_ring_out_copes_with_audio_that_stops_early():
     mix = np.ones((2, 1000), dtype=np.float32)
     remix._ring_out(mix, 600, 1040)
     assert mix[0, 599] == 1 and abs(mix[0, -1]) < 1e-6
+
+
+def test_avicii_style_goes_from_guitar_to_piano_and_saws():
+    g = genres.get("Avicii")
+    assert g.name == "progressive_house" and 122 <= g.bpm_range[0] and g.bpm_range[1] <= 128
+    S = remix.Section
+    secs = [S(0, 8, 1, kind="intro"), S(8, 24, 1, kind="verse"), S(24, 32, 2, kind="lift"), S(32, 40, 2, True, "build"), S(40, 56, 3, kind="drop")]
+    parts = remix._club_parts(g.layers, secs, [], g.form)
+    at = lambda b: {l.sound for l in parts if b in l.bars}  # noqa: E731
+    assert at(2) == {"strum", "pad"} and "strum" in at(9) and not at(9) & {"kick", "clap", "bass", "supersaw"}
+    assert {"kick", "piano", "strum"} <= at(28) and "bass" not in at(28)
+    assert "kick" not in at(35) and not at(39)  # the build has no kick, its last bar has nothing
+    assert {"kick", "clap", "bass", "piano", "supersaw", "strum"} <= at(40)
+
+
+def test_folk_riff_repeats_three_times_then_answers():
+    phrase = [[(0, 16, 62)], [(0, 8, 62), (8, 8, 64)], [(0, 8, 62), (8, 8, 73)], [(0, 16, 64)]]
+    for mode, chords in (("major", [Chord(7, "maj"), Chord(9, "maj"), Chord(11, "min"), Chord(2, "maj")]),
+                         ("minor", [Chord(2, "min"), Chord(10, "maj"), Chord(5, "maj"), Chord(0, "maj")])):
+        riff = remix.folk_riff(phrase, 2, mode, chords)
+        rhythm = [[(at, d) for at, d, _ in bar] for bar in riff]
+        assert rhythm[0] == rhythm[1] == rhythm[2] != rhythm[3]
+        for bar, c in zip(riff, chords):
+            tones = {(c.root + o) % 12 for o in (0, 4 if c.quality == "maj" else 3, 7)}
+            assert all((m - t) % 12 not in (1, 11) for _, _, m in bar for t in tones)
+            assert all(m % 12 in tones for at, _, m in bar if at % 8 == 0)
+            assert all(x[0] + x[1] <= y[0] for x, y in zip(bar, bar[1:]))
+        notes = [m for bar in riff for *_, m in bar]
+        assert 7 <= max(notes) - min(notes) <= 21
+    assert remix.folk_riff([[]] * 4, 2, "major", chords) == [[]] * 4
+
+
+def test_avicii_style_builds_a_whole_remix(song40):
+    mix, final, secs, _ = _build(song40, "progressive_house")
+    assert np.isfinite(mix).all() and [s.kind for s in secs].count("drop") == 2
+    bars, drop, verse = final.bars(), next(s for s in secs if s.kind == "drop"), next(s for s in secs if s.kind == "verse")
+    assert _loud(mix, bars, drop.start, drop.end) - _loud(mix, bars, verse.start, verse.end) > 6
+
+
+def test_a_song_is_only_taken_apart_once(tmp_path, monkeypatch):
+    from djai import stems as st
+    rng = np.random.default_rng(0)
+    y = rng.normal(0, 0.1, (2, SR)).astype(np.float32)
+    calls = []
+
+    def neural(y, sr, say):
+        calls.append("stems")
+        return {k: (y * g).astype(np.float32) for k, g in zip(st.STEMS, (0.4, 0.3, 0.2, 0.1))}
+
+    monkeypatch.setattr(st.settings, "config_dir", lambda: tmp_path)
+    monkeypatch.setattr(st.models, "runtime_available", lambda: True)
+    monkeypatch.setattr(st, "_separate_neural", neural)
+    monkeypatch.setattr(st, "_mdx", lambda x, *a, **k: calls.append("dry") or x * 0.25)
+
+    def run():
+        s = st.separate(y, SR)
+        return s, st.dry_vocal(s["vocals"], SR)
+
+    st._CACHE.clear(), st._DRY.clear()
+    s1, d1 = run()
+    st._CACHE.clear(), st._DRY.clear()  # as if the app had been closed
+    s2, d2 = run()
+    assert calls == ["stems", "dry"]
+    assert all(np.array_equal(s1[k], s2[k]) for k in s1) and np.allclose(d1, d2, atol=1e-4)
+    next((tmp_path / "stems").glob("*.drums.flac")).write_bytes(b"broken")  # a damaged file is simply redone
+    st._CACHE.clear(), st._DRY.clear()
+    run()
+    assert calls == ["stems", "dry", "stems"]
+    monkeypatch.setattr(st, "KEPT", 2)
+    y = y[:, ::-1].copy()
+    run()
+    assert len({p.name.split(".")[0] for p in (tmp_path / "stems").iterdir()}) == 2
+    st._CACHE.clear(), st._DRY.clear()
