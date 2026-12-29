@@ -4,6 +4,7 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## Waiting to hear back
 
+- Joins around sung lines, and the hit that ends each drop.
 - The drop rebuilt from two DJ sets, and the new Country EDM style.
 - The rebuilt drop (EDM and Avicii style) and looser vocal phrasing: measured against a hit remix, not heard.
 - EDM with more bass and a proper ending; tropical house rebuilt from Kygo breakdowns.
@@ -34,6 +35,8 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## What listeners said
 
+- "Getting much better", but the voice was cut mid-line where a drop ended, and it must work for other songs
+  too. Joins now follow sung lines, and choruses are found by what repeats, not by what is loud.
 - The rest of that section (first drop, bars 9-16) was "not at all in part with the song": the voice was
   missing there. In the DJ sets they sent, the singer is over the full drop in exactly those bars.
 - Chopped-up vocals answering the lead in the drop: "very weird", "very random". Removed; keep the tune going.

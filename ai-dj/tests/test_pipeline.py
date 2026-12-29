@@ -62,3 +62,10 @@ def test_genre_aliases():
     assert genres.get("dance").name == "edm"
     with pytest.raises(KeyError):
         genres.get("polka-metal")
+
+
+def test_fast_songs_land_at_a_dance_tempo():
+    for lo, hi in ((124, 130), (126, 131)):
+        for bpm in range(hi, 210):
+            rate, mult = choose_rate(bpm, lo, hi)
+            assert 0.95 * lo <= bpm * mult * rate <= hi + 0.5, (bpm, rate, mult)  # the voice only stretches so far

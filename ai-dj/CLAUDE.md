@@ -25,6 +25,11 @@ djai transform song.mp3 -g avicii -o out.mp3
 - A drop is one idea, not a pile of parts: one rhythm, the song's own tune, kick on top
   (`remix.crowd_drop`, `anthem_line`). A hit remix measured, relative to the drop's total level:
   30-120 Hz -3, 120-1000 Hz about -8, 4-14 kHz -7 to -10 dB, bass ducked about 15 dB on each kick.
+- One song is not a test. "Young and Beautiful" has a chorus far louder than its verse, which hid that chorus
+  detection failed on bands. Check arrangement changes on several styles; ccMixter has openly licensed songs
+  with singing (keep them out of the repo). Six were used: country without a repeated word, pop, 165 BPM rock
+  with no gaps in the voice, a 70 BPM ballad, soul, indie. Lyrics from a speech model show the true choruses.
+- `cut_points` decides where the singer starts and stops at every join; "chopped" in its result should be False.
 - Two DJ sets (74 drops found, 13 taken apart; medians): bass gone for the 6-8 bars before, back 13-15 dB
   up; drop about 16 bars; riff alone for 7 bars, drums cut in bar 8, voice over the full drop in bars 9-16
   (10 of 13) with new words, not the build's; the riff's bars are 0.9 alike. Relative to the drop: drums

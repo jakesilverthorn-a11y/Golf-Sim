@@ -143,6 +143,99 @@ def plan_sections(stems: dict[str, np.ndarray], sr: int, a: Analysis, electronic
     return out, first_sung, n
 
 
+def find_choruses(stems: dict[str, np.ndarray], sr: int, a: Analysis, n_bars: int, first_sung: int,
+                  sections: list[Section]) -> list[tuple[int, int]]:
+    """Two places where the song sings its chorus, as (first bar, end), eight bars or more each.
+
+    Loudness alone calls a full band's first verse a chorus. What makes a chorus is that the same words
+    and tune come back, usually louder and higher than what is around them, and not straight away.
+    """
+    import librosa
+
+    bars = a.bars()[:n_bars]
+    n = len(bars)
+    if n < 3 * PHRASE:
+        return []
+    low = 11025
+    voice = librosa.resample(stems["vocals"].mean(axis=0), orig_sr=sr, target_sr=low)
+    band = librosa.resample((stems["other"] + stems["bass"]).mean(axis=0), orig_sr=sr, target_sr=low)
+    hop = 256
+    words = librosa.feature.mfcc(y=voice, sr=low, n_mfcc=14, hop_length=hop)[1:]
+    tune = librosa.feature.chroma_stft(y=voice, sr=low, hop_length=hop, n_fft=2048)
+    chords = librosa.feature.chroma_stft(y=band, sr=low, hop_length=hop, n_fft=4096)
+    height = librosa.feature.spectral_centroid(y=voice, sr=low, hop_length=hop)[0]
+    steps = 16
+
+    def per_bar(x):  # sixteen looks at every bar, so that words and notes have to come at the same moment
+        x = (x - x.mean(axis=1, keepdims=True)) / (x.std(axis=1, keepdims=True) + 1e-6)
+        out = np.zeros((n, x.shape[0] * steps))
+        for i, b in enumerate(bars):
+            at = np.linspace(b[0], b[-1], steps + 1) * low / hop
+            for k in range(steps):
+                j = min(int(at[k]), x.shape[1] - 1)
+                out[i, k * x.shape[0] : (k + 1) * x.shape[0]] = x[:, j : max(j + 1, int(at[k + 1]))].mean(axis=1)
+        return out / (np.linalg.norm(out, axis=1, keepdims=True) + 1e-9)
+
+    alike = sum(w * (f @ f.T) for w, f in ((0.45, per_bar(words)), (0.35, per_bar(tune)), (0.2, per_bar(chords))))
+    loud = _bar_db(sum(stems.values()), sr, bars)
+    sung = _bar_db(stems["vocals"], sr, bars)
+    there = sung > np.percentile(sung, 85) - 10
+    high = np.array([np.mean(height[int(b[0] * low / hop) : int(b[-1] * low / hop) + 1]) for b in bars])
+    z = lambda x: np.clip((x - np.median(x)) / (np.std(x) + 1e-6), -2, 2)  # noqa: E731
+    power = 0.6 * z(loud) + 0.5 * z(sung) + 0.3 * z(np.where(there, high, np.median(high)))
+    phase = sections[1].start % 4 if len(sections) > 1 else 0
+    starts = [b for b in range(n - PHRASE + 1) if there[b : b + PHRASE].mean() >= 0.6]
+    block = lambda p, q: float(np.mean([alike[p + k, q + k] for k in range(PHRASE)]))  # noqa: E731
+    same = {(p, q): block(p, q) for p in starts for q in starts if q - p >= (3 if n >= 8 * PHRASE else 2) * PHRASE}
+    if not same:
+        return []
+    usual, spread = np.median(list(same.values())), np.std(list(same.values())) + 1e-6
+    strong = {b: float(power[b : b + PHRASE].mean()) for b in starts}
+
+    def worth(p, q):
+        early = max(0, first_sung + PHRASE - p) / PHRASE  # a verse comes first
+        late = max(0.0, p / n - 0.45)
+        return 0.5 * (same[p, q] - usual) / spread + 0.9 * (strong[p] + strong[q]) - 1.5 * early - 6.0 * late \
+            + (0.4 if (p - phase) % 4 == 0 else 0.0) + (0.2 if (q - p) % 4 == 0 else 0.0)
+
+    p, q = max(same, key=lambda x: worth(*x))
+    lean = lambda b, k: float(np.mean(power[max(0, b) : b + k])) if b + k > 0 else -2.0  # noqa: E731
+
+    def edge(d):  # the chorus begins where the repeat begins and the energy steps up
+        a0, b0 = p + d, q + d
+        if (a0, b0) not in same or a0 < first_sung + 4:
+            return -99.0
+        before = float(np.mean([alike[a0 - k, b0 - k] for k in range(1, 5) if a0 >= k] or [usual]))
+        step = np.mean([lean(b, 4) - lean(b - 4, 4) for b in (a0, b0)])
+        return (same[a0, b0] - usual) / spread - 0.5 * (before - usual) / spread + 1.0 * step + 0.3 * strong[a0] + 0.3 * strong[b0] \
+            + (0.4 if (a0 - phase) % 4 == 0 else 0.0) - 0.05 * abs(d)
+
+    shift = max(range(-8, 6), key=edge)
+    if edge(shift) > -99:
+        p, q = p + shift, q + shift
+    out = []
+    for b, limit in ((p, q), (q, n)):  # does it go on for another eight bars at the same strength?
+        c = b + PHRASE
+        again = same.get((p + PHRASE, q + PHRASE), usual) > usual + 0.4 * (same[p, q] - usual)
+        more = c + PHRASE <= limit and c in strong and strong[c] - strong[b] > (-0.6 if again else -0.1)
+        out.append((b, b + (2 if more else 1) * PHRASE))
+    return out
+
+
+def mark_choruses(sections: list[Section], choruses: list[tuple[int, int]]) -> list[Section]:
+    """The same sections, with exactly these choruses as the full ones."""
+    level = [min(2, s.level) for s in sections for _ in range(s.start, s.end)]
+    first = sections[0].start
+    marks = {s.start for s in sections} | {b for c in choruses for b in c if b < sections[-1].end}
+    for lo, hi in choruses:
+        level[lo - first : hi - first] = [3] * (min(hi, sections[-1].end) - lo)
+    edges = sorted(marks) + [sections[-1].end]
+    out = [Section(p, q, level[p - first]) for p, q in zip(edges, edges[1:])]
+    for x, nxt in zip(out, out[1:]):
+        x.build = nxt.level == 3 and x.level < 3 and x.end - x.start >= 4
+    return out
+
+
 def describe(sections: list[Section], a: Analysis) -> str:
     names = {0: "original", 1: "light", 2: "groove", 3: "full"}
     bars = a.bars()
@@ -354,7 +447,8 @@ def crowd_drop(parts: list[Layer], sections: list[Section]) -> list[Layer]:
     drops = [s for s in sections if s.kind == "drop"]
     inside = {b for s in drops for b in range(s.start, s.end)}
     stop = breaks(sections)
-    turns = {b for s in drops for b in range(s.start + 2 * PHRASE - 1, s.end, PHRASE)}
+    turns = {b for s in drops for b in range(s.start + 2 * PHRASE - 1, s.end - 1, PHRASE)}
+    land = [s.end for s in drops if s.end < sections[-1].end]  # every drop ends on a hit, not in mid-air
     thick = ("held chords", "wide chords", "chord rhythm", "air pad", "piano left hand")
     out = []
     for l in parts:
@@ -367,6 +461,11 @@ def crowd_drop(parts: list[Layer], sections: list[Section]) -> list[Layer]:
         Layer("supersaw", ANTHEM, notes="C", octave=3, gain_db=-1, length=1.8, bars=sorted(inside), name="chord body", **quiet),
         Layer("clubkick", "X...X...........", bars=sorted(turns), name="half a bar of kick", **quiet),
         Layer("bass", ".xxx.xxx........", notes="R", octave=1, gain_db=-5, length=0.9, bars=sorted(turns), name="half a bar of bass", **quiet),
+        Layer("clubkick", "X...X...X.......", bars=[s.end - 1 for s in drops], name="last bar of kick", **quiet),
+        Layer("impact", "X...............", gain_db=-9, bars=land, name="landing", **quiet),
+        Layer("crash", "X...............", gain_db=-10, bars=land, name="landing crash", **quiet),
+        Layer("supersaw", "X...............", notes="C", octave=3, gain_db=-6, length=12, bars=land, name="landing chord", **quiet),
+        Layer("sub", "X...............", notes="R", octave=1, gain_db=-6, length=12, bars=land, name="landing bass", **quiet),
         Layer("ride", "x.x.x.x.x.x.x.x.", gain_db=-3, pan=-0.12, bars=late, name="ride", **quiet),
         Layer("clap", "..............xx", gain_db=-9, bars=[b for s in drops for b in range(s.start + 3, s.end, 4) if b not in stop | turns], name="clap pick-up", **quiet),
         Layer("riser", "x...............", length=16, gain_db=-14, bars=sorted(stop | set(end[:-1])), name="back-in sweep", **quiet),
@@ -549,55 +648,136 @@ def _vocal_space(v: np.ndarray, sr: int, a: Analysis, amount: float, throws: lis
 
 # ---------------------------------------------------------------- DJ intro and outro
 
-def _breath(env: np.ndarray, at: int, step: int, limit: int) -> int:
-    """From frame `at`, walk back (-1) or on (+1) to a gap between words; stays put if there is none."""
-    quiet = 0.09 * (np.percentile(env, 90) + 1e-9)
-    for k in range(limit):
-        i = at + step * k
-        if i < 0 or i >= len(env):
-            break
-        if env[i] < quiet:
-            return i
-    return at
+def sung_lines(v: np.ndarray, sr: int) -> list[tuple[float, float]]:
+    """(start, end) in seconds of every sung line: words with no real breath between them."""
+    hop = sr // 100
+    m = v.shape[1] // hop
+    env = np.sqrt((v[:, : m * hop].reshape(v.shape[0], m, hop) ** 2).mean(axis=(0, 2)))
+    env = np.convolve(env, np.ones(5) / 5, mode="same")
+    if not m or np.percentile(env, 90) < 1e-4:
+        return []
+    on = np.r_[False, env > 0.09 * np.percentile(env, 90), False]
+    edges = np.flatnonzero(np.diff(on.astype(int)))
+    out: list[list[float]] = []
+    for a, b in zip(edges[::2] / 100, edges[1::2] / 100):
+        if out and a - out[-1][1] < 0.22:  # a consonant, not a breath
+            out[-1][1] = b
+        else:
+            out.append([a, b])
+    return [(a, b) for a, b in out if b - a > 0.12]
+
+
+def word_gaps(v: np.ndarray, sr: int) -> list[tuple[float, float]]:
+    """(moment, how much voice is left: 0 silence, 1 no dip) between words: second best to a breath."""
+    hop = sr // 100
+    m = v.shape[1] // hop
+    if m < 40:
+        return []
+    env = np.sqrt((v[:, : m * hop].reshape(v.shape[0], m, hop) ** 2).mean(axis=(0, 2)))
+    env = np.convolve(env, np.ones(3) / 3, mode="same")
+    low = signal.argrelmin(env, order=6)[0]
+    left = [env[i] / (min(env[max(0, i - 20) : i].max(initial=0), env[i : i + 20].max(initial=0)) + 1e-9) for i in low]
+    return [(i / 100, float(d)) for i, d in zip(low, left) if d < 0.8]
+
+
+def cut_points(runs: list[tuple[float, float, float]], lines: list[tuple[float, float]], bar: float, total: float,
+               gaps: list[tuple[float, float]] = ()) -> list[tuple[float, float, bool]]:
+    """Where to really start and stop the singer, so that no line is chopped.
+
+    runs: (when it plays, where it starts in the song, how long) for each unbroken stretch, in order.
+    A stretch may start early to catch a pick-up, or late to skip the tail of a line it lands in; it may
+    run on to finish a line, or stop before one it has no room for; where a line is too long for either,
+    the cut goes between two words (gaps). Two stretches never overlap.
+    Returns (start, end, chopped) in the song's seconds; chopped means no good place was in reach.
+    """
+    inside = lambda t: next(((p, q) for p, q in lines if p < t - 0.06 and q > t + 0.06), None)  # noqa: E731
+    out = []
+    free = 0.0  # when the singer last stopped, in the remix
+    for k, (at, src, size) in enumerate(runs):
+        chopped = False
+        start = src
+        if line := inside(src):
+            lead, rest = src - line[0], line[1] - src
+            back = out[-1] if out else None
+            if back and at - lead < free - 0.01 and lead <= bar:  # is the line before it worth giving up for this one?
+                shift = runs[k - 1][0] - runs[k - 1][1]
+                last = [(p, q) for p, q in lines if back[0] <= p < back[1] and p + shift >= at - 1.5 * bar and q + shift > at - lead]
+                if last and last[0][0] > back[0] + 0.1 and last[0][0] + shift <= at - lead + 0.05:
+                    out[-1] = (back[0], last[0][0] - 0.03, False)
+                    free = last[0][0] - 0.03 + shift
+            if lead <= (2 if at - free > 3 * bar else 1) * bar and at - lead >= free - 0.01:
+                start = line[0] - min(0.03, max(0.0, at - lead - free))
+            elif rest <= 1.5 * bar and src + size > line[1]:
+                start = line[1] + 0.02
+            else:
+                near = [g for g in gaps if max(line[0], src - min(bar, at - free)) <= g[0] <= src + bar / 2]
+                # rather a word early, sung into the bar, than late; and rather a deep dip than a near one
+                start = min(near, key=lambda g: max((src - g[0]) * 0.3, g[0] - src) / bar + g[1], default=(src, 1))[0]
+                chopped = not near
+        elif out:  # nothing to sing yet: leave the time to the line before
+            start = max(src, min((p - 0.03 for p, q in lines if p >= src - 0.06 and p < src + size), default=src))
+        end = src + size
+        start = max(start, src + free - at) if out else start
+        if line := inside(end):
+            limit = end
+            head, tail = end - max(line[0], start), line[1] - end
+            room = total - (at + size)
+            if k + 1 < len(runs):
+                following = runs[k + 1]
+                first = next((p for p, q in lines if q > following[1] + 0.06), following[1])
+                room = following[0] - (at + size) + max(0.0, first - following[1])
+                if following[0] - (at + size) > 0.01:  # leave her a breath before she comes back
+                    room -= min(bar, following[1] - first if first < following[1] else 0.0)
+            if tail <= min(room, bar) and (tail <= head or head > 1.5 * bar):
+                end = min(line[1] + 0.05, limit + max(room, tail if k + 1 == len(runs) else 0.0))
+            elif head <= 1.5 * bar and line[0] > start + 0.1:
+                end = line[0] - 0.03
+            elif tail <= min(room, 2 * bar):
+                end = min(line[1] + 0.05, limit + max(room, tail if k + 1 == len(runs) else 0.0))
+            else:
+                near = [g for g in gaps if max(start + 0.3, end - bar) <= g[0] <= min(line[1], end + min(room, bar / 2))]
+                chopped = chopped or not near
+                end = min(near, key=lambda g: 0.7 * abs(g[0] - limit) / bar + g[1], default=(end, 1))[0]
+        end = max(end, start)
+        out.append((start, end, chopped))
+        free = end + at - src
+    return out
 
 
 def _resequence(stems, sr, a: Analysis, order: list[int], sung: list[bool]) -> tuple[dict, Analysis]:
     """Play the song's bars in a new order, with the singer only where `sung` says so.
 
-    Vocal edges move to the nearest gap between words, so pick-up words before a phrase and
-    the ends of long notes survive.
+    The singer starts and stops between lines (see cut_points), wherever the bar lines fall.
     """
     bars = a.bars()
     size = int(round((bars[0][-1] - bars[0][0]) * sr))
     x = int(0.012 * sr)
     n = size * len(order)
-    hop = sr // 100
-    v = stems["vocals"]
-    m = v.shape[1] // hop
-    env = np.sqrt((v[:, : m * hop].reshape(2, m, hop) ** 2).mean(axis=(0, 2)))
-    env = np.convolve(env, np.ones(5) / 5, mode="same")
+    src = [int(round(bars[b][0] * sr)) if b >= 0 else -1 for b in order]
+    runs, i = [], 0  # unbroken stretches of singing
+    while i < len(order):
+        j = i + 1
+        if order[i] >= 0 and sung[i]:
+            while j < len(order) and sung[j] and order[j] == order[j - 1] + 1:
+                j += 1
+            runs.append((i * size / sr, src[i] / sr, (j - i) * size / sr))
+        i = j
+    cuts = cut_points(runs, sung_lines(stems["vocals"], sr), size / sr, n / sr, word_gaps(stems["vocals"], sr))
     out = {}
     for name, y in stems.items():
         buf = np.zeros((2, n + x), dtype=np.float32)
-        i = 0
-        while i < len(order):  # copy unbroken runs in one piece; cross-fade only where the order jumps
+        pieces, i = [], 0
+        while i < len(order) and name != "vocals":  # unbroken runs in one piece; cross-fade only where the order jumps
             j = i + 1
-            if order[i] < 0:  # a bar of nothing, for the last notes to ring into
-                i += 1
-                continue
-            while j < len(order) and order[j] == order[j - 1] + 1 and (name != "vocals" or sung[j] == sung[i]):
-                j += 1
-            on, s0, want, fade = i * size, int(round(bars[order[i]][0] * sr)), (j - i) * size, x
-            if name == "vocals":
-                if not sung[i]:
-                    i = j
-                    continue
-                if i == 0 or not sung[i - 1]:
-                    lead = s0 - _breath(env, s0 // hop, -1, size // hop) * hop
-                    on, s0, want = on - lead, s0 - lead, want + lead
-                if j == len(order) or not sung[j]:
-                    end = s0 + want
-                    want += max(0, _breath(env, end // hop, 1, size // (2 * hop)) * hop - end)
+            if order[i] >= 0:  # (-1 is a bar of nothing, for the last notes to ring into)
+                while j < len(order) and order[j] == order[j - 1] + 1:
+                    j += 1
+                pieces.append((i * size, src[i], (j - i) * size, x))
+            i = j
+        if name == "vocals":
+            pieces = [(int((at + a0 - s0) * sr), int(a0 * sr), int((a1 - a0) * sr), 8 * x if bad else x)
+                      for (at, s0, _), (a0, a1, bad) in zip(runs, cuts) if a1 - a0 > 0.1]
+        for on, s0, want, fade in pieces:
             if on < 0:
                 s0, want, on = s0 - on, want + on, 0
             if s0 < 0:
@@ -605,11 +785,10 @@ def _resequence(stems, sr, a: Analysis, order: list[int], sung: list[bool]) -> t
             seg = y[:, s0 : s0 + want + x].copy()
             k = seg.shape[1]
             if k > 2 * fade:
-                seg[:, :fade] *= np.linspace(0, 1, fade)
+                seg[:, :x] *= np.linspace(0, 1, x)
                 seg[:, -fade:] *= np.linspace(1, 0, fade)
                 k = min(k, buf.shape[1] - on)
                 buf[:, on : on + k] += seg[:, :k]
-            i = j
         out[name] = buf[:, :n]
     beat = (bars[0][-1] - bars[0][0]) / 4
     seq = replace(a, beats=np.arange(len(order) * 4 + 1) * beat, downbeat=0, duration=n / sr,
@@ -637,7 +816,8 @@ def _loop(first: int, last: int, count: int) -> list[int]:
 
 
 def make_form(sections: list[Section], first_sung: int, n_bars: int, intro: int, outro: int, club: bool,
-              drop_bars: int, hooks: dict[int, int] | None = None, last_sung: int | None = None, bars_available: int = 0, style: str = "festival") -> Form:
+              drop_bars: int, hooks: dict[int, int] | None = None, last_sung: int | None = None, bars_available: int = 0, style: str = "festival",
+              clean: set[int] | None = None, voiced: set[int] | None = None) -> Form:
     """The running order.
 
     intro/outro: extra DJ bars made from the song's own music. The song's original slow intro
@@ -645,6 +825,8 @@ def make_form(sections: list[Section], first_sung: int, n_bars: int, intro: int,
     club: (verse without drums -> lifted chorus -> build -> drop) twice.
     last_sung: the bar of the singer's very last word; a dance remix closes on that line and
     rings out over whatever the recording has after it (up to bars_available), or silence (-1).
+    clean: bars that begin between two sung lines: the good places to jump to.
+    voiced: bars with singing in them; long stretches without are not worth a dancer's patience.
     hooks: for a chorus starting at bar b, the first bar of its best four-bar melody.
     """
     form = Form([], [], [])
@@ -677,7 +859,9 @@ def make_form(sections: list[Section], first_sung: int, n_bars: int, intro: int,
         opening = max([s.start for s in todo if s.start <= first_sung + 1], default=start)
         at = start
         for i, (lo, hi) in enumerate(choruses[:2]):  # two rounds; bridges and repeats are left out
-            verse = list(range(at, lo))
+            short = hi - lo < 2 * PHRASE and lo - PHRASE >= (at if i else max(at, opening) + 4)
+            ready = lo - PHRASE if short else lo  # a short chorus is the build; what leads up to it is the lift
+            verse = list(range(at, ready))
             hook = (hooks or {}).get(lo, lo)
             relaxed = style == "tropical"
             if relaxed and i == 0 and not intro:  # opens on the hook, played softly; the pick-up into her first line stays
@@ -686,24 +870,41 @@ def make_form(sections: list[Section], first_sung: int, n_bars: int, intro: int,
                 if opening > 0:
                     form.order[-1], form.sung[-1] = opening - 1, True
             elif i == 0 and not intro:
-                form.add([b for b in verse if b < opening], 1, kind="intro")
+                before = [b for b in verse if b < opening]
                 verse = [b for b in verse if b >= opening]
+                spare = len(verse) % 4 if len(before) + len(verse) % 4 <= PHRASE + 3 else 0  # an odd bar goes to the intro
+                verse, before = verse[spare:], before[-PHRASE:] + verse[:spare]
+                if len(before) >= 4:
+                    form.add(before, 1, kind="intro")
+                elif not relaxed:  # the song starts with a voice: give the floor four bars to find the beat
+                    form.add(_loop(hook, hook + 4, 4), 1, sung=False, kind="intro")
             elif i and not relaxed:
                 form.add(_loop(verse[0], verse[0] + 4, 4) if len(verse) >= 4 else _loop(lo, lo + 4, 4), 1, sung=False, kind="intro")
-            form.add(verse[-24:], 1, kind="verse")
-            half = min(PHRASE, (hi - lo) // 2)
-            form.add(list(range(lo, lo + half)), 2, kind="lift")
-            form.add(list(range(lo + half, lo + 2 * half)), 2, build=True, kind="build")
+            if i and not relaxed and len(verse) > 4:
+                verse = verse[len(verse) % 4 :]
+            if len(verse) > 8 and voiced and not relaxed:  # the stretch with most singing in it, near the chorus if it can be
+                def worth(p, k):
+                    part = verse[p : p + k]
+                    return 2.0 * np.mean([b in voiced for b in part]) + 0.6 * any(b in voiced for b in part[:4]) \
+                        + 0.2 * (part[0] in (clean or ())) + 0.3 * (p + k == len(verse)) + 0.02 * k
+                spots = [(p, k) for k in (8, 12, 16, 20, 24) if k <= len(verse) for p in range(len(verse) % 4, len(verse) - k + 1, 4)]
+                p, k = max(spots, key=lambda x: worth(*x))
+                verse = verse[p : p + k]
+            form.add(verse, 1, kind="verse")
+            half = min(PHRASE, (hi - ready) // 2)
+            form.add(list(range(ready, ready + half)), 2, kind="lift")
+            form.add(list(range(ready + half, ready + 2 * half)), 2, build=True, kind="build")
             where = len(form.order)
             size = drop_bars // 2 if relaxed and i == 0 else drop_bars + PHRASE * (i > 0 and style in ANTHEMIC)  # the last one is the biggest
-            if style in ANTHEMIC:  # the riff, her pick-up, then the chorus itself over the whole drop
+            if style in ANTHEMIC:  # the riff, then the chorus over the whole drop; cut_points finds her pick-up
                 whole = max(4, min(16, (hi - hook) // PHRASE * PHRASE))
-                riff = _loop(hook, hook + 4, PHRASE - 1) + [max(0, hook - 1)]
-                form.add(riff + _loop(hook, hook + whole, size - PHRASE), 3, sung=False, kind="drop")
+                sing = hook if whole >= PHRASE else max(lo, hi - PHRASE)  # never the same four bars over and over
+                riff = _loop(hook, hook + 4, PHRASE - 1) + [max(0, sing - 1)]
+                form.add(riff + _loop(sing, sing + max(PHRASE, whole), size - PHRASE), 3, sung=False, kind="drop")
             else:
                 form.add(_loop(hook, hook + 4, size), 3, sung=False, kind="drop")
             for j in range(where, len(form.order)):
-                form.sung[j] = (j - where) >= 12 if relaxed else (j - where) >= PHRASE - 1 if style in ANTHEMIC else (j - where) % 8 >= 4
+                form.sung[j] = (j - where) >= 12 if relaxed else (j - where) >= PHRASE if style in ANTHEMIC else (j - where) % 8 >= 4
             at = hi
         if last_sung is None or last_sung < choruses[0][1]:
             form.add(_loop(hook, hook + 4, 4), 1, kind="end")
@@ -711,6 +912,9 @@ def make_form(sections: list[Section], first_sung: int, n_bars: int, intro: int,
         else:
             first = max([s.start for s in sections if s.start <= last_sung], default=0)
             first = max(first, last_sung + 1 - PHRASE)
+            if clean and first not in clean:  # come in on a line, not in the middle of one
+                near = [b for b in clean if max(choruses[-1][0], last_sung - 12) < b <= last_sung - 2]
+                first = min(near, key=lambda b: abs(b - first), default=first)
             form.add(list(range(first, last_sung + 1)), 1, kind="end")
             last = last_sung
         if not outro:
@@ -1000,14 +1204,19 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     if intro or outro or club:
         hooks = {}
         if club:
+            say("finding the chorus: the part that comes back")
+            if len(found := find_choruses(stems, sr, a, n_bars, first_sung, sections)) == 2:
+                sections = mark_choruses(sections, found)
             say("finding the tune for the drop in the singer's own melody")
             hooks, melody = find_hooks(stems["vocals"], sr, a, sections)
         if intro or outro:
             say("building the DJ intro and outro from the song's own music")
         loud = _bar_db(stems["vocals"], sr, a.bars())
         words = np.where(loud > max(np.percentile(loud, 85) - 12, -45))[0]
+        lines, beat = sung_lines(stems["vocals"], sr), 60 / a.bpm
+        clean = {i for i, b in enumerate(a.bars()) if not any(p < b[0] - beat and q > b[0] + 0.1 for p, q in lines)}
         form = make_form(sections, first_sung, n_bars, intro, outro, club, 16, hooks,
-                         int(words[-1]) if len(words) else None, len(a.bars()), g.form)
+                         int(words[-1]) if len(words) else None, len(a.bars()), g.form, clean, set(words.tolist()))
         stems, a = _resequence(stems, sr, a, form.order, form.sung)
         sections = form.sections
     bars = a.bars()
@@ -1185,7 +1394,15 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
                 want[s.start : s.end] += np.linspace(-1.0, 1.5, s.end - s.start)
                 want[s.end - 1] -= 3.0  # the held breath
         ride = _bar_curve(10 ** (want / 20), bars, sr, n, 1.0, ramp=0.02)
-        band, drums0, vocal = band * ride, drums0 * ride, vocal * ride
+        vocal = vocal * ride
+        ease = np.zeros(n, dtype=np.float32)  # out of a drop the band falls away over a bar; the voice is there at once
+        for s, nxt in zip(sections, sections[1:]):
+            fall = (fill + want)[s.end - 1] - (fill + want)[nxt.start]
+            if s.kind == "drop" and fall > 0:
+                i0, i1 = int(bars[nxt.start][0] * sr), min(n, int(bars[nxt.start][-1] * sr))
+                ease[i0:i1] = min(fall, 9.0) * np.linspace(1, 0, i1 - i0)
+        ride = ride * 10 ** (ease / 20)
+        band, drums0 = band * ride, drums0 * ride
         buses = {r: b * ride for r, b in buses.items()}
     mix = band + drums0 + vocal * gains["vocals"] + sum(buses.values())
     if effects is not None:

@@ -54,6 +54,8 @@ combination, and click **Use these settings** on any result to go back to it.
    share a drop modelled on 13 drops measured in two DJ sets: a riff made from the song's own chorus
    tune for seven bars, one bar where drums and bass stop and she leads in, then the chorus sung
    over the full drop. The build has rolling drums and no bass, and the second drop is longer.
+   The chorus is found by what comes back (words, tune, chords), and the singer only ever starts and
+   stops between lines, or between words when a line is too long.
 5. **Re-voice.** The vocals can be pitch-shifted with or without their formants, auto-tuned
    to the song's key, harmonised in key, vocoded against the chords, and more.
 6. **Colour.** Genre effects: sidechain pumping for EDM, vinyl crackle for lo-fi, slap-back

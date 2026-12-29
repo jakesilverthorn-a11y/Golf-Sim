@@ -224,6 +224,8 @@ def choose_rate(bpm: float, lo: float, hi: float) -> tuple[float, float]:
         rate = target / eff
         if (mult == 2.0 and rate < 0.97) or (mult == 0.5 and rate > 1.03):
             cost += 0.15
+        if rate < 1 / MAX_RATE_CHANGE:  # too fast to slow down that far: count it in half time instead
+            cost += 1.0
         if cost < best[0]:
             best = (cost, rate, mult)
     _, rate, mult = best

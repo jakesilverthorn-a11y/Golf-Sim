@@ -112,7 +112,7 @@ def test_dance_remix_climbs_from_a_bare_verse_to_the_drop(song40):
     mix, final, secs, _ = _build(song40, "edm")
     bars = final.bars()
     kinds = [s.kind for s in secs]
-    assert kinds == ["intro", "verse", "lift", "build", "drop", "intro", "verse", "lift", "build", "drop", "end", "ring"]
+    assert kinds == ["intro", "verse", "lift", "build", "drop", "intro", "lift", "build", "drop", "end", "ring"]  # eight bars before the second chorus: all lift
     loud = {k: _loud(mix, bars, s.start, s.end) for k, s in zip(kinds[:5], secs)}
     assert loud["verse"] < loud["lift"] < loud["build"] < loud["drop"]
     assert loud["drop"] - loud["verse"] > 7
@@ -318,7 +318,7 @@ def test_big_drop_stops_for_the_crowd_then_grows(name):
     drops = [s for s in form.sections if s.kind == "drop"]
     assert [s.end - s.start for s in drops] == [16, 24]
     for s in drops:  # the riff alone for seven bars, then the chorus over the full drop to the end
-        assert not any(form.sung[s.start : s.start + 7]) and all(form.sung[s.start + 7 : s.end])
+        assert not any(form.sung[s.start : s.start + 8]) and all(form.sung[s.start + 8 : s.end])
         assert form.order[s.start + 7] + 1 == form.order[s.start + 8]  # her pick-up runs straight into the line
 
 
@@ -376,3 +376,123 @@ def test_a_song_is_only_taken_apart_once(tmp_path, monkeypatch):
     run()
     assert len({p.name.split(".")[0] for p in (tmp_path / "stems").iterdir()}) == 2
     st._CACHE.clear(), st._DRY.clear()
+
+
+def _covers(cuts, lines):
+    """Every line is heard whole or not at all."""
+    return all(min(b, q) - max(a, p) < 0.1 or (a <= p + 0.08 and b >= q - 0.08) for a, b, _ in cuts for p, q in lines)
+
+
+def test_joins_never_chop_a_line():
+    bar = 2.0
+    # a new line starts in the last bar: it is left for later rather than cut in half
+    lines = [(0.5, 9.0), (12.6, 17.5)]
+    cuts = remix.cut_points([(100.0, 0.0, 14.0)], lines, bar, 300.0)
+    assert not cuts[0][2] and 9.0 <= cuts[0][1] < 12.6
+    # a long note that runs over the end is finished
+    cuts = remix.cut_points([(100.0, 0.0, 16.0)], [(8.2, 17.0)], bar, 300.0)
+    assert cuts[0][1] >= 17.0
+    # coming in: a pick-up is caught, the tail of someone else's line is skipped
+    assert remix.cut_points([(100.0, 10.0, 8.0)], [(9.0, 17.0)], bar, 300.0)[0][0] <= 9.0
+    assert 10.8 <= remix.cut_points([(100.0, 10.0, 8.0)], [(3.0, 10.8), (11.5, 17.0)], bar, 300.0)[0][0] <= 11.5
+
+
+def test_joins_between_two_sung_stretches_do_not_overlap():
+    lines = [(0.2, 5.0), (6.5, 9.0), (19.4, 27.0), (30.0, 33.0)]
+    runs = [(50.0, 0.0, 8.0), (58.0, 20.0, 8.0), (66.0, 30.0, 4.0)]
+    cuts = remix.cut_points(runs, lines, 2.0, 300.0)
+    played = [(a + at - s, b + at - s) for (at, s, _), (a, b, _) in zip(runs, cuts)]
+    assert all(e <= s + 0.02 for (_, e), (s, _) in zip(played, played[1:]))
+    assert not any(bad for _, _, bad in cuts) and _covers(cuts, lines)
+
+
+def test_a_line_too_long_to_wait_for_is_cut_between_words():
+    cuts = remix.cut_points([(100.0, 20.0, 8.0)], [(2.0, 60.0)], 2.0, 300.0, [(19.6, 0.1), (20.1, 0.75), (23.0, 0.1), (27.5, 0.2), (28.1, 0.7), (33.0, 0.0)])
+    assert cuts == [(19.6, 27.5, False)]
+
+
+def test_random_joins_stay_in_bounds():
+    rng, chopped = np.random.default_rng(0), []
+    for _ in range(300):
+        t, lines = 0.0, []
+        while t < 80:
+            p = t + rng.uniform(0.25, 2.5)
+            t = p + rng.uniform(0.3, 6.0)
+            lines.append((p, t))
+        at, runs = 10.0, []
+        for _ in range(5):
+            size = 2.0 * rng.integers(1, 9)
+            runs.append((at, 2.0 * rng.integers(0, 30), size))
+            at += size + 2.0 * rng.integers(0, 3)
+        cuts = remix.cut_points(runs, lines, 2.0, at + 10)
+        played = [(a + w - s, b + w - s) for (w, s, _), (a, b, _) in zip(runs, cuts) if b > a]
+        assert all(e <= s + 0.06 for (_, e), (s, _) in zip(played, played[1:]))
+        assert all(_covers([c], lines) for c in cuts if not c[2])
+        chopped += [c[2] for c in cuts]
+    assert np.mean(chopped) < 0.2  # with no gaps between words given, only lines too long for any other way
+
+
+def test_drop_ends_on_a_hit():
+    secs = [remix.Section(0, 8, 2, True, "build"), remix.Section(8, 24, 3, kind="drop"), remix.Section(24, 32, 1, kind="intro")]
+    parts = remix._club_parts(genres.get("edm").layers, secs, [], "anthem")
+    at = lambda b: {l.sound for l in parts if b in l.bars}  # noqa: E731
+    assert {"clubkick", "bass"} <= at(23) and {"impact", "crash", "sub", "supersaw"} <= at(24) and "clubkick" not in at(24)
+
+
+def test_chorus_is_the_part_that_comes_back_not_the_loud_part():
+    """A band at one level throughout; only the tune says which part is the chorus."""
+    sr, bar = 22050, 2.0
+    t = np.arange(int(bar / 8 * sr)) / sr
+    rng = np.random.default_rng(3)
+
+    def sing(seed, bars=8):
+        notes = np.random.default_rng(seed).integers(50, 75, bars * 8)
+        tone = lambda m: sum(np.sin(2 * np.pi * 440 * 2 ** ((m - 69) / 12) * h * t) / h for h in (1, 2, 3)) * np.exp(-3 * t)  # noqa: E731
+        return np.concatenate([tone(m) for m in notes])
+
+    parts = [None, 1, 2, 9, 3, 4, 9, 5]  # intro, verse, verse, CHORUS, verse, verse, CHORUS, outro
+    voice = np.concatenate([np.zeros(int(bar * 8 * sr)) if p is None else sing(p) for p in parts]) * 0.2
+    n = len(voice)
+    band = 0.1 * rng.standard_normal(n)
+    stems = {k: np.stack([x, x]).astype(np.float32) for k, x in (("vocals", voice), ("drums", band), ("bass", 0.2 * band), ("other", band))}
+    beats = np.arange(64 * 4 + 1) * bar / 4
+    a = Analysis(bpm=120.0, beats=beats, downbeat=0, key_root=0, mode="major", chords=[Chord(0, "maj")] * 64, duration=n / sr)
+    sections, first, bars = remix.plan_sections(stems, sr, a, True)
+    found = remix.find_choruses(stems, sr, a, bars, first, sections)
+    assert [lo for lo, _ in found] == [24, 48]
+    marked = remix.mark_choruses(sections, found)
+    assert all((s.level == 3) == any(lo <= s.start < hi for lo, hi in found) for s in marked)
+    assert marked[0].start == sections[0].start and all(x.end == y.start for x, y in zip(marked, marked[1:]))
+
+
+def test_a_short_chorus_still_gets_a_full_build():
+    S = remix.Section
+    secs = [S(0, 8, 0), S(8, 32, 2), S(32, 40, 3), S(40, 64, 2), S(64, 72, 3), S(72, 80, 1)]
+    form = remix.make_form(secs, 8, 80, 0, 0, True, 16, {}, 79, 80, "anthem")
+    assert [s.kind for s in form.sections][:5] == ["intro", "verse", "lift", "build", "drop"]
+    build = [s for s in form.sections if s.kind == "build"]
+    assert [form.order[s.start] for s in build] == [32, 64] and all(s.end - s.start == 8 for s in build)
+
+
+def test_the_drop_does_not_keep_people_waiting():
+    S = remix.Section
+    secs = [S(0, 20, 0), S(20, 41, 2), S(41, 49, 3), S(49, 81, 2), S(81, 89, 3), S(89, 97, 1)]
+    voiced = set(range(20, 49)) | set(range(63, 97))  # ten bars of guitar solo after the first chorus
+    form = remix.make_form(secs, 20, 97, 0, 0, True, 16, {}, 96, 97, "anthem", set(range(0, 97)), voiced)
+    first, second = [s for s in form.sections if s.kind == "drop"]
+    assert first.start <= 8 + 3 + 24 + 16
+    verse = [s for s in form.sections if s.kind == "verse"][1]
+    assert form.order[verse.start] in voiced or form.order[verse.start + 3] in voiced
+    assert (verse.end - verse.start) % 4 == 0 and form.order[0] >= 12  # the last eight bars of the long intro
+
+
+def test_verse_is_where_the_singing_is():
+    S = remix.Section
+    secs = [S(0, 48, 2), S(48, 56, 3), S(56, 80, 2), S(80, 88, 3), S(88, 96, 1)]
+    voiced = set(range(0, 24)) | set(range(40, 96))  # sixteen bars of solo right before the chorus's lift
+    form = remix.make_form(secs, 0, 96, 0, 0, True, 16, {52: 52, 48: 52}, 95, 96, "anthem", set(), voiced)
+    verse = next(s for s in form.sections if s.kind == "verse")
+    assert np.mean([form.order[b] in voiced for b in range(verse.start, verse.end)]) > 0.9
+    assert form.sections[0].kind == "intro" and form.sections[0].end == 4  # it starts with a voice, so four bars of beat first
+    drop = [s for s in form.sections if s.kind == "drop"][0]
+    assert len(set(form.order[drop.start + 8 : drop.end])) == 8  # the whole chorus, not its last four bars twice
