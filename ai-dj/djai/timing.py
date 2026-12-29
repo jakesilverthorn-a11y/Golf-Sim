@@ -60,6 +60,17 @@ def choose_shifts(onsets: np.ndarray, beats: np.ndarray) -> np.ndarray:
     return np.array([options[i][0][k] for i, k in enumerate(reversed(path))])
 
 
+def _phrased(onsets: np.ndarray, shifts: np.ndarray, keep: float = 0.55) -> np.ndarray:
+    """Move each phrase as a whole, and only partly even out the words inside it: pulling every
+    syllable onto the grid sounds stiff, a phrase that starts in time and then flows does not."""
+    out = np.empty_like(shifts)
+    starts = np.r_[0, np.flatnonzero(np.diff(onsets) > 0.7) + 1, len(onsets)]
+    for a, b in zip(starts[:-1], starts[1:]):
+        whole = np.median(shifts[a:b])
+        out[a:b] = whole + (1 - keep) * (shifts[a:b] - whole)
+    return out
+
+
 def tighten(vocal: np.ndarray, sr: int, beats: np.ndarray, strength: float) -> tuple[np.ndarray, float]:
     """Returns (the vocal, same length, with its syllables nearer the grid; typical move in seconds)."""
     length = vocal.shape[1] / sr
@@ -67,7 +78,7 @@ def tighten(vocal: np.ndarray, sr: int, beats: np.ndarray, strength: float) -> t
     on = on[(on > max(0.15, beats[0])) & (on < min(length - 0.3, beats[-1]))]
     if strength <= 0 or len(on) < 4 or not wp.available():
         return vocal, 0.0
-    move = strength * choose_shifts(on, beats)
+    move = strength * _phrased(on, choose_shifts(on, beats))
     src, dst = [0.0], [0.0]
     quiet = level < 0.06 * np.percentile(level, 95)
 

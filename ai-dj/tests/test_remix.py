@@ -127,7 +127,7 @@ def test_verses_have_no_drums_and_choruses_no_kick():
     assert not playing(3, "drums") and not playing(3, "bass") and playing(3, "music")
     assert "clap" in playing(10, "drums") and "kick" not in playing(10, "drums") and playing(10, "bass")
     assert not playing(23, "drums") and not playing(23, "music")  # the held breath before the drop
-    assert "kick" in playing(24, "drums") and "kick" not in playing(31, "drums") and "kick" in playing(32, "drums")
+    assert "clubkick" in playing(24, "drums") and "clubkick" not in playing(31, "drums") and "clubkick" in playing(32, "drums")
 
 
 def test_form_is_whole_phrases_and_her_line_returns_in_the_drop():
@@ -285,24 +285,51 @@ def test_avicii_style_goes_from_guitar_to_piano_and_saws():
     assert at(2) == {"strum", "pad"} and "strum" in at(9) and not at(9) & {"kick", "clap", "bass", "supersaw"}
     assert {"kick", "piano", "strum"} <= at(28) and "bass" not in at(28)
     assert "kick" not in at(35) and not at(39)  # the build has no kick, its last bar has nothing
-    assert {"kick", "clap", "bass", "piano", "supersaw", "strum"} <= at(40)
+    assert {"clubkick", "clap", "bass", "piano", "supersaw", "strum"} <= at(40)
 
 
-def test_folk_riff_repeats_three_times_then_answers():
+def test_drop_lead_is_the_songs_tune_on_one_rhythm():
     phrase = [[(0, 16, 62)], [(0, 8, 62), (8, 8, 64)], [(0, 8, 62), (8, 8, 73)], [(0, 16, 64)]]
     for mode, chords in (("major", [Chord(7, "maj"), Chord(9, "maj"), Chord(11, "min"), Chord(2, "maj")]),
                          ("minor", [Chord(2, "min"), Chord(10, "maj"), Chord(5, "maj"), Chord(0, "maj")])):
-        riff = remix.folk_riff(phrase, 2, mode, chords)
-        rhythm = [[(at, d) for at, d, _ in bar] for bar in riff]
-        assert rhythm[0] == rhythm[1] == rhythm[2] != rhythm[3]
-        for bar, c in zip(riff, chords):
+        line = remix.anthem_line(phrase, 2, mode, chords)
+        assert all(tuple(at for at, _, _ in bar) == remix.HOPS for bar in line[:3]) and max(at + d for at, d, _ in line[3]) <= 8
+        assert [i for i, c in enumerate(genres.ANTHEM) if c != "."] == list(remix.HOPS)  # lead and chords hit together
+        for bar, c in zip(line, chords):
             tones = {(c.root + o) % 12 for o in (0, 4 if c.quality == "maj" else 3, 7)}
             assert all((m - t) % 12 not in (1, 11) for _, _, m in bar for t in tones)
-            assert all(m % 12 in tones for at, _, m in bar if at % 8 == 0)
-            assert all(x[0] + x[1] <= y[0] for x, y in zip(bar, bar[1:]))
-        notes = [m for bar in riff for *_, m in bar]
-        assert 7 <= max(notes) - min(notes) <= 21
-    assert remix.folk_riff([[]] * 4, 2, "major", chords) == [[]] * 4
+        assert np.mean([abs(m - 62.5) <= 3 for at, _, m in line[0]]) == 1  # still her melody
+    assert remix.anthem_line([[]] * 4, 2, "major", chords) == [[]] * 4
+
+
+@pytest.mark.parametrize("name", ["edm", "avicii"])
+def test_big_drop_stops_for_the_crowd_then_grows(name):
+    g = genres.get(name)
+    S = remix.Section
+    secs = [S(0, 8, 1, kind="verse"), S(8, 16, 2, kind="lift"), S(16, 24, 2, True, "build"), S(24, 40, 3, kind="drop"), S(40, 44, 1, kind="intro")]
+    parts = remix._club_parts(g.layers, secs, [], g.form)
+    at = lambda b: {l.sound for l in parts if b in l.bars}  # noqa: E731
+    assert {"clubkick", "clap", "bass", "supersaw"} <= at(24) and "pad" not in at(24)
+    assert at(31) <= {"riser", "snareroll"} and {"clubkick", "ride", "impact"} <= at(32)
+    assert "ride" not in at(24) and "uplifter" in at(19)
+    form = remix.make_form([S(0, 8, 0), S(8, 24, 2), S(24, 40, 3), S(40, 56, 2), S(56, 72, 3)], 7, 72, 0, 0, True, 16, {}, 71, 72, g.form)
+    drops = [s for s in form.sections if s.kind == "drop"]
+    assert [s.end - s.start for s in drops] == [16, 24]
+    for s in drops:
+        assert form.sung[s.start + 7] and not form.sung[s.start]
+
+
+def test_everything_ducks_under_the_kick_in_a_big_drop(song40):
+    mix, final, secs, _ = _build(song40, "edm")
+    bars, drop = final.bars(), next(s for s in secs if s.kind == "drop")
+    from scipy import signal
+    low = signal.sosfiltfilt(signal.butter(4, 150, fs=SR, output="sos"), mix.mean(0))
+    b = bars[drop.start + 2]
+    q = (b[1] - b[0]) / 4
+    power = lambda k: np.mean([np.mean(low[int((t + k * q) * SR) : int((t + (k + 1) * q) * SR)] ** 2) for t in b[:4]])  # noqa: E731
+    assert power(0) > 2 * max(power(2), power(3))  # the kick itself rings into the second 16th
+    stop = drop.start + 7
+    assert _loud(mix, bars, stop, stop + 1) < _loud(mix, bars, stop + 1, stop + 2) - 3
 
 
 def test_avicii_style_builds_a_whole_remix(song40):

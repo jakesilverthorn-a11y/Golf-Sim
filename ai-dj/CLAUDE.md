@@ -22,6 +22,9 @@ djai transform song.mp3 -g avicii -o out.mp3
   style is built, never a particular song's melody or recording.
 - Dance styles share one running order (`remix.make_form`) and differ in who plays
   (`arrange_club`, `arrange_tropical`, `arrange_folk`) and in the drop's lead. `Genre.form` picks.
+- A drop is one idea, not a pile of parts: one rhythm, the song's own tune, kick on top
+  (`remix.crowd_drop`, `anthem_line`). A hit remix measured, relative to the drop's total level:
+  30-120 Hz -3, 120-1000 Hz about -8, 4-14 kHz -7 to -10 dB, bass ducked about 15 dB on each kick.
 - The singer goes through the same time map as everything else. Never stretch one without the other.
   On top of that `timing.tighten` nudges her words (at most 0.1 s) onto the beat.
 

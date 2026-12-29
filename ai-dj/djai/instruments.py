@@ -87,6 +87,16 @@ def kick(sr, freqs, dur):
     return (body + click).astype(np.float32)
 
 
+def clubkick(sr, freqs, dur):
+    """Festival kick: a hard knock on top, a fast pitch drop, and a short solid body that leaves room for the bass."""
+    n = int(0.34 * sr)
+    t = np.arange(n) / sr
+    f = 49 + 190 * np.exp(-t * 42) + 900 * np.exp(-t * 260)
+    body = np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t * 5.0) * np.clip((0.33 - t) / 0.08, 0, 1)
+    click = _filt(_noise(n, 12), sr, "bandpass", (2500, 9000)) * np.exp(-t * 190) * 0.45
+    return (np.tanh(2.0 * body) * 0.95 + click).astype(np.float32)
+
+
 def kick808(sr, freqs, dur):
     """Long tuned 808 sub-kick: glides into the bar's root note."""
     root = freqs[0] if freqs else 50.0
@@ -145,6 +155,14 @@ def openhat(sr, freqs, dur):
     n = int(min(max(dur, 0.15), 0.45) * sr)
     t = np.arange(n) / sr
     return (_filt(_noise(n, 22), sr, "highpass", 6000, order=4) * np.exp(-t * 9) * 0.8).astype(np.float32)
+
+
+def ride(sr, freqs, dur):
+    """Bright ride cymbal: the shimmer that lifts the second half of a drop."""
+    n = int(0.3 * sr)
+    t = np.arange(n) / sr
+    ping = sum(np.sin(2 * np.pi * f * t + f) for f in (4180, 5290, 6710, 8230)) / 4
+    return ((_filt(_noise(n, 23), sr, "highpass", 7000, order=4) * 0.7 + ping * 0.25) * np.exp(-t * 14) * 0.7).astype(np.float32)
 
 
 def shaker(sr, freqs, dur):
@@ -226,6 +244,31 @@ def supersaw(sr, freqs, dur):
             out += _saw(f * 2 ** (det / 12), n, sr, phase=np.random.default_rng(int(f)).uniform(0, 6))
     out = _filt(out, sr, "lowpass", 9000)
     return (out * _env(n, sr, 0.005, 0.2, 0.5, 0.05) / (5 * len(freqs)) ** 0.5).astype(np.float32)
+
+
+def anthem(sr, freqs, dur):
+    """Festival lead: seven wide saws, open at the top, with a snap of noise on the front of every note."""
+    n = int(dur * sr)
+    out = np.zeros(n, dtype=np.float32)
+    for f in freqs:
+        for det in (-0.2, -0.13, -0.06, 0.0, 0.06, 0.13, 0.2):
+            out += _saw(f * 2 ** (det / 12), n, sr, phase=np.random.default_rng(int(f * 10 + det * 100) & 0xFFFF).uniform(0, 6))
+    out = _filt(out, sr, "highpass", 280) / (7 * len(freqs)) ** 0.5
+    out = out + 0.8 * _filt(out, sr, "highpass", 3500, order=1)
+    t = np.arange(n) / sr
+    snap_ = _filt(_noise(n, 77), sr, "highpass", 5000) * np.exp(-t * 60) * 0.35
+    return ((out + snap_) * _env(n, sr, 0.003, 0.25, 0.6, 0.03)).astype(np.float32)
+
+
+def uplifter(sr, freqs, dur):
+    """A synth note climbing two octaves while its filter opens: tension you can hum."""
+    n = int(dur * sr)
+    if n < 64:
+        return np.zeros(max(n, 1), dtype=np.float32)
+    x = np.linspace(0, 1, n)
+    ph = np.cumsum(freqs[0] * 2 ** (2 * x ** 1.6)) / sr
+    out = sum(np.sin(2 * np.pi * k * ph + k) / k * np.clip(1.2 + 11 * x - k, 0, 1) for k in range(1, 13))
+    return (out * (0.08 + 0.92 * x ** 1.5) * 0.5).astype(np.float32)
 
 
 def softlead(sr, freqs, dur):
@@ -602,36 +645,38 @@ def sitar(sr, freqs, dur):
 
 
 VOICES = {
-    "kick": kick, "kick808": kick808, "hardkick": hardkick, "snare": snare, "clap": clap, "rim": rim, "snap": snap,
-    "hat": hat, "openhat": openhat, "shaker": shaker, "tambourine": tambourine, "crash": crash,
-    "cowbell": cowbell, "conga": conga, "clave": clave, "snareroll": snareroll, "riser": riser, "impact": impact,
+    "kick": kick, "clubkick": clubkick, "kick808": kick808, "hardkick": hardkick, "snare": snare, "clap": clap, "rim": rim, "snap": snap,
+    "hat": hat, "openhat": openhat, "ride": ride, "shaker": shaker, "tambourine": tambourine, "crash": crash,
+    "cowbell": cowbell, "conga": conga, "clave": clave, "snareroll": snareroll, "riser": riser, "uplifter": uplifter, "impact": impact,
     "bass": bass_saw, "sub": sub, "upright": upright, "reese": reese, "wobble": wobble, "logdrum": logdrum,
     "pluck": pluck, "banjo": banjo, "strum": strum, "guitar": guitar, "power": power, "sitar": sitar,
-    "supersaw": supersaw, "softlead": softlead, "pad": pad, "strings": strings, "choir": choir, "brass": brass,
+    "supersaw": supersaw, "anthem": anthem, "softlead": softlead, "pad": pad, "strings": strings, "choir": choir, "brass": brass,
     "piano": piano, "warmpiano": warmpiano, "rhodes": rhodes, "organ": organ, "accordion": accordion,
     "lead": lead, "chip": chip, "fiddle": fiddle, "flute": flute, "panflute": panflute,
     "marimba": marimba, "vibes": vibes, "steelpan": steelpan, "bell": bell,
 }
-DRUMS = {"kick", "hardkick", "snare", "clap", "snap", "rim", "hat", "openhat", "shaker", "tambourine", "crash",
+DRUMS = {"kick", "clubkick", "ride", "hardkick", "snare", "clap", "snap", "rim", "hat", "openhat", "shaker", "tambourine", "crash",
          "cowbell", "conga", "clave", "snareroll", "riser", "impact"}
 BASS = {"bass", "sub", "upright", "reese", "wobble", "logdrum", "kick808"}
 
 # How instruments are grouped in menus
 CATEGORIES = {
-    "Drums & percussion": ["kick", "kick808", "hardkick", "snare", "clap", "snap", "rim", "hat", "openhat", "shaker",
+    "Drums & percussion": ["kick", "clubkick", "kick808", "hardkick", "snare", "clap", "snap", "rim", "hat", "openhat", "ride", "shaker",
                            "tambourine", "crash", "cowbell", "conga", "clave"],
     "Bass": ["bass", "sub", "upright", "reese", "wobble", "logdrum"],
     "Guitars & strings": ["strum", "guitar", "power", "pluck", "banjo", "sitar", "fiddle", "strings"],
     "Keys": ["piano", "warmpiano", "rhodes", "organ", "accordion"],
-    "Synths": ["supersaw", "softlead", "pad", "lead", "chip"],
+    "Synths": ["supersaw", "anthem", "softlead", "pad", "lead", "chip"],
     "Voices & winds": ["choir", "brass", "flute", "panflute"],
     "Mallets & bells": ["marimba", "vibes", "steelpan", "bell"],
-    "FX": ["riser", "impact", "snareroll"],
+    "FX": ["riser", "uplifter", "impact", "snareroll"],
 }
 
 
 # What a newly added instrument plays until you edit it: (pattern, notes, octave, note length in 16ths)
 DEFAULT_PARTS = {
+    "clubkick": ("X...X...X...X...", "R", 2, 1), "ride": ("x.x.x.x.x.x.x.x.", "R", 2, 1),
+    "anthem": ("X..X..X..X..X.X.", "A", 4, 2), "uplifter": ("x" + "." * 63, "R", 3, 64),
     "kick": ("X...X...X...X...", "R", 2, 1), "kick808": ("X.........X.....", "R", 1, 6), "hardkick": ("X...X...X...X...", "R", 2, 1),
     "snare": ("....X.......X...", "R", 2, 1), "clap": ("....X.......X...", "R", 2, 1), "rim": ("....x.......x...", "R", 2, 1),
     "snap": ("....X.......X...", "R", 2, 1), "warmpiano": ("x.......x.......", "C", 3, 8), "panflute": ("x...x...x...x...", "A", 4, 3),
@@ -759,7 +804,7 @@ def bar_energy(y: np.ndarray, sr: int, analysis: Analysis) -> np.ndarray:
 
 
 LOWEST_BASS = 41.0  # Hz (low E). Lower roots vanish on most speakers, so they play an octave up
-WIDE = {"supersaw", "softlead", "pad", "strings", "choir", "pluck", "lead", "organ", "brass", "rhodes", "piano", "warmpiano"}
+WIDE = {"supersaw", "anthem", "softlead", "pad", "strings", "choir", "pluck", "lead", "organ", "brass", "rhodes", "piano", "warmpiano"}
 
 
 def render_note(sound: str, sr: int, freqs: tuple[float, ...], dur: float) -> np.ndarray:

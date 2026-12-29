@@ -50,8 +50,10 @@ combination, and click **Use these settings** on any result to go back to it.
    sixteenth (only in the drop), pan flutes in octaves that glide and slide down at the end of the
    phrase, percussion arriving piece by piece, and a second verse that keeps a light beat.
    Progressive house follows published recreations of Avicii's songs: strummed guitar under the
-   voice, a drop where piano and saws share the chords with the lowest note doubled an octave down,
-   and a stacked lead playing a new one-bar riff three times, then an answer.
+   voice, then piano and saws. EDM and progressive house share a drop built for a crowd: lead and
+   chords hit one rhythm, playing the song's own chorus tune; everything ducks under the kick; her
+   chopped voice answers every fourth bar; the music stops for one sung bar and slams back in; and
+   the second drop is longer and bigger than the first.
 5. **Re-voice.** The vocals can be pitch-shifted with or without their formants, auto-tuned
    to the song's key, harmonised in key, vocoded against the chords, and more.
 6. **Colour.** Genre effects: sidechain pumping for EDM, vinyl crackle for lo-fi, slap-back

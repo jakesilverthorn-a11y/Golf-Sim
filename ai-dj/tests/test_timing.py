@@ -45,3 +45,10 @@ def test_close_syllables_never_swap_or_race():
     assert np.abs(move).max() <= timing.LONGEST + 1e-9
     ratio = np.diff(on + move) / np.diff(on)
     assert ratio.min() > 0.4 and ratio.max() < 2.1
+
+
+def test_words_inside_a_phrase_keep_some_of_their_own_feel():
+    on = np.array([1.0, 1.3, 1.6, 5.0, 5.3, 5.6])
+    out = timing._phrased(on, np.array([0.04, 0.02, 0.06, -0.03, -0.03, -0.03]))
+    assert out[0] == pytest.approx(0.04) and 0.02 < out[1] < 0.04 < out[2] < 0.06
+    assert np.allclose(out[3:], -0.03)

@@ -37,7 +37,7 @@ class Genre:
     width: float = 1.0
     bitcrush: int = 0  # bit depth for a crunchy digital sound (0 = off)
     builds: bool = False  # add build-ups (snare roll, riser) before big drops
-    form: str = "festival"  # how a dance remix is dressed: festival (big synths), tropical (soft plucks, piano) or folk (guitar, piano, stacked lead)
+    form: str = "festival"  # how a dance remix is dressed: festival (big synths), anthem (one tune, one rhythm, for a crowd), tropical (soft plucks, piano) or folk (guitar, piano, stacked lead)
     ai_prompt: str = ""
     tags: list[str] = field(default_factory=list)
     category: str = "Other"
@@ -62,6 +62,7 @@ FOUR_ON_FLOOR = "X...X...X...X..."
 BACKBEAT = "....X.......X..."
 BOUNCE = "..X..X..X..X..X."  # every third 16th, never on the kick: the tropical-house groove
 OFFBEAT_8 = "..x...x...x...x."
+ANTHEM = "X..X..X..X..X.X."  # one rhythm that lead, chords and crowd all share
 EIGHTHS = "x.x.x.x.x.x.x.x."
 SIXTEENTHS = "xxxxxxxxxxxxxxxx"
 
@@ -76,16 +77,16 @@ _add(Genre(
     name="edm",
     description="Big-room / festival EDM: four-on-the-floor kick, pumping sidechain, supersaw stabs, rolling bass.",
     bpm_range=(124, 130),
-    original_drums=0.25, original_lowcut=140, sidechain=0.55, reverb=0.12, width=1.3, eq=(2.5, -1, 2),
+    original_drums=0.25, original_lowcut=140, sidechain=0.85, reverb=0.12, width=1.3, eq=(2.5, -1, 2),
     layers=[
-        Layer("kick", FOUR_ON_FLOOR, gain_db=-1, follow_energy=True),
-        Layer("clap", BACKBEAT, gain_db=-6),
-        Layer("openhat", OFFBEAT_8, gain_db=-12, pan=0.15),
-        Layer("hat", "x.x.x.x.x.x.x.x.", gain_db=-16, pan=-0.2),
+        Layer("clubkick", FOUR_ON_FLOOR, gain_db=0),
+        Layer("clap", BACKBEAT, gain_db=-2),
+        Layer("snare", BACKBEAT, gain_db=-8),
+        Layer("openhat", OFFBEAT_8, gain_db=-1, pan=0.1),
         Layer("bass", ".xxx.xxx.xxx.xxx", notes="R", octave=1, gain_db=-5, length=0.9),
-        Layer("supersaw", "x.....x.....x...", notes="C", octave=4, gain_db=-11, length=1.5),
-        Layer("crash", "X" + "." * 63, gain_db=-14),
+        Layer("supersaw", ANTHEM, notes="C", octave=4, gain_db=-9, length=1.6),
     ],
+    form="anthem",
     ai_prompt="energetic festival EDM, big room house, four on the floor kick, sidechained supersaw chords, punchy bass, euphoric drop",
     tags=["electronic", "dance"],
 ))
@@ -133,19 +134,18 @@ _add(Genre(
 _add(Genre(
     name="progressive_house",
     label="Progressive house (Avicii style)",
-    description="Folk meets festival: strummed guitar under the voice, then a drop with stacked piano and saws and a bright, singable riff.",
+    description="Folk meets festival: strummed guitar under the voice, then a drop with stacked piano and saws and a the song's own tune as an anthem.",
     bpm_range=(124, 128),
-    humanize=0.15, original_drums=0.1, original_lowcut=130, sidechain=0.6, reverb=0.16, width=1.25, eq=(2.0, -0.5, 1.5),
+    humanize=0.15, original_drums=0.1, original_lowcut=130, sidechain=0.85, reverb=0.16, width=1.25, eq=(2.0, -0.5, 1.5),
     layers=[
-        Layer("kick", FOUR_ON_FLOOR, gain_db=-1),
-        Layer("clap", BACKBEAT, gain_db=-5),
-        Layer("snare", BACKBEAT, gain_db=-11),
-        Layer("openhat", OFFBEAT_8, gain_db=-12, pan=0.15),
-        Layer("shaker", SIXTEENTHS, gain_db=-19, pan=-0.25),
+        Layer("clubkick", FOUR_ON_FLOOR, gain_db=0),
+        Layer("clap", BACKBEAT, gain_db=-2),
+        Layer("snare", BACKBEAT, gain_db=-8),
+        Layer("openhat", OFFBEAT_8, gain_db=-1, pan=0.15),
         Layer("bass", ".xxx.xxx.xxx.xxx", notes="R", octave=1, gain_db=-5, length=0.9),
-        Layer("piano", "X..X..X...X..X..", notes="C", octave=4, gain_db=-7, length=2.4),
-        Layer("supersaw", "X..X..X...X..X..", notes="C", octave=4, gain_db=-10, length=2.0),
-        Layer("strum", "x...x.x.x...x.x.", notes="C", octave=3, gain_db=-12, pan=-0.3, length=3),
+        Layer("piano", ANTHEM, notes="C", octave=4, gain_db=-5, length=2.2),
+        Layer("supersaw", ANTHEM, notes="C", octave=4, gain_db=-11, length=1.6),
+        Layer("strum", "x...x.x.x...x.x.", notes="C", octave=3, gain_db=-15, pan=-0.3, length=3),
     ],
     form="folk", category="Electronic", builds=True,
     ai_prompt="melodic progressive house with folk influences, acoustic guitar strumming, piano chords, bright layered synth lead, four on the floor, uplifting festival anthem, 126 bpm",

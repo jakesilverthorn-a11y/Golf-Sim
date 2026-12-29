@@ -4,8 +4,7 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## Waiting to hear back
 
-- Tighter vocal timing, and whether a key two semitones higher suits the remix (sent both).
-- `install.ps1` on a real Windows PC: only its syntax and its download address were checked.
+- The rebuilt drop (EDM and Avicii style) and looser vocal phrasing: measured against a hit remix, not heard.
 - EDM with more bass and a proper ending; tropical house rebuilt from Kygo breakdowns.
 - AI producer after the fix: not yet tried with a real key.
 
@@ -15,7 +14,7 @@ Newest listener feedback goes first: it outranks everything below it.
 2. **Progress and Cancel** for a remix, with time left.
 3. **Beat feel in dance verses.** Beats are heard 30-50 ms late against the grid in EDM and
    progressive house verses (tropical: 5 ms). Find out if it is the song's own slow strings or a real lag.
-4. **More forms from research.** House, trance and future bass still use the festival arrangement.
+4. **More forms from research.** House, trance and future bass still use the older festival drop.
 5. **Change one thing.** Tell the producer "more bass" or "shorter intro" about the last remix.
 6. **Remix history** that survives closing the app.
 
@@ -23,7 +22,8 @@ Newest listener feedback goes first: it outranks everything below it.
 
 - Vocal timing: words land on the beat (median lateness 20 ms to 0), with a Timing slider.
 - One-line Windows installer and updater.
-- Progressive house (Avicii style): guitar verses, piano and saws in the drop, a one-bar riff repeated and answered.
+- Crowd drop: one tune on one rhythm, hard pump, a sung stop, chopped-voice answers, a bigger second drop.
+- Progressive house (Avicii style): guitar verses, piano and saws in the drop.
 - Songs are only separated once, even after closing the app (last five kept).
 - AI producer fixed: request within Claude's limits, time limit, Cancel, plain errors.
 - Memory: full remix peaks near 5 GB instead of filling a 16 GB computer.
@@ -33,6 +33,11 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## What listeners said
 
+- Both keys work for "Young and Beautiful"; two semitones up is good.
+- Tightened vocals were still a bit stiff: phrases now move whole and keep most of their inner feel.
+- The first Avicii drop felt like "just a mix of instruments": make it danceable, bigger, something a
+  crowd goes off to, and make it belong to the song. (Its lead was an invented riff; now it is her tune.)
+- `install.ps1` worked on a new Windows PC.
 - Avicii version: "getting a lot better"; vocal timing can still improve, and a pitch change is welcome if it helps.
 - Singer and music must speed up together; no beat tacked on before the intro.
 - Vocals sounded distant and the remix did not flow.
