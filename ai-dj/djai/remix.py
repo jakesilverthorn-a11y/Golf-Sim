@@ -890,7 +890,8 @@ def make_form(sections: list[Section], first_sung: int, n_bars: int, intro: int,
                 spots = [(p, k) for k in (8, 12, 16, 20, 24) if k <= len(verse) for p in range(len(verse) % 4, len(verse) - k + 1, 4)]
                 p, k = max(spots, key=lambda x: worth(*x))
                 verse = verse[p : p + k]
-            form.add(verse, 1, kind="verse")
+            if not i or relaxed or len(verse) >= 4:  # a bar or two between intro and lift is only a stumble
+                form.add(verse, 1, kind="verse")
             half = min(PHRASE, (hi - ready) // 2)
             form.add(list(range(ready, ready + half)), 2, kind="lift")
             form.add(list(range(ready + half, ready + 2 * half)), 2, build=True, kind="build")
