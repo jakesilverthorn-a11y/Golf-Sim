@@ -22,7 +22,7 @@ Newest listener feedback goes first: it outranks everything below it.
 
 - Vocal timing: words land on the beat (median lateness 20 ms to 0), with a Timing slider.
 - One-line Windows installer and updater.
-- Crowd drop: one tune on one rhythm, hard pump, a sung stop, chopped-voice answers, a bigger second drop.
+- Crowd drop: one tune on one rhythm, hard pump, a sung stop, a bigger second drop.
 - Progressive house (Avicii style): guitar verses, piano and saws in the drop.
 - Songs are only separated once, even after closing the app (last five kept).
 - AI producer fixed: request within Claude's limits, time limit, Cancel, plain errors.
@@ -33,6 +33,7 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## What listeners said
 
+- Chopped-up vocals answering the lead in the drop: "very weird", "very random". Removed; keep the tune going.
 - Both keys work for "Young and Beautiful"; two semitones up is good.
 - Tightened vocals were still a bit stiff: phrases now move whole and keep most of their inner feel.
 - The first Avicii drop felt like "just a mix of instruments": make it danceable, bigger, something a

@@ -863,7 +863,7 @@ HOPS = (0, 3, 6, 9, 12, 14)
 
 def anthem_line(phrase: list[list], key_root: int, mode: str, chords: list[Chord]) -> list[list]:
     """The song's own chorus tune, made to jump to: her notes, on the drop's rhythm, so people know it
-    already. Every second bar ends with a leap up; the fourth stops halfway, for her voice to answer.
+    already. Every second bar ends with a leap up; the fourth comes home on one long note.
 
     phrase: four bars of (step, steps long, midi). Returns four bars of the same.
     """
@@ -877,7 +877,8 @@ def anthem_line(phrase: list[list], key_root: int, mode: str, chords: list[Chord
     for i, chord in enumerate(chords[: len(phrase)]):
         tones = {(chord.root + o) % 12 for o in (0, 4 if chord.quality == "maj" else 3, 7)}
         safe = {t for t in five if all((t - c) % 12 not in (1, 11) for c in tones)} | tones  # never a semitone off the chord
-        steps = HOPS[:3] if i % 4 == 3 else HOPS
+        last = i % 4 == 3
+        steps = HOPS[:5] if last else HOPS
         bar = []
         for j, at in enumerate(steps):
             near = [m for t, m in sung if t <= 16 * i + at + 1]
@@ -888,9 +889,9 @@ def anthem_line(phrase: list[list], key_root: int, mode: str, chords: list[Chord
                 note += 12
             allowed = tones if at in (0, 12) else safe
             note = min(range(int(note) - 6, int(note) + 7), key=lambda c: (c % 12 not in allowed, abs(c - note), c))
-            if i % 2 == 1 and at >= 12:
+            if i % 2 == 1 and at >= 12 and not last:
                 note = next(c for c in range(note + 3, note + 16) if c % 12 in tones)
-            end = steps[j + 1] if j + 1 < len(steps) else 8 if i % 4 == 3 else 16
+            end = steps[j + 1] if j + 1 < len(steps) else 16
             bar.append((at, end - at, note))
         out.append(bar)
     return out
@@ -905,75 +906,6 @@ def anthem_melody(form: Form, melody: dict[int, list], a: Analysis) -> dict[int,
             chords = [a.chords[min(p + i, len(a.chords) - 1)] for i in range(4)] if a.chords else [Chord(a.key_root, "maj" if a.mode == "major" else "min")] * 4
             for i, bar in enumerate(anthem_line([melody.get(form.order[p] + i, []) for i in range(4)], a.key_root, a.mode, chords)):
                 out[p + i] = [] if p + i in stop else bar
-    return out
-
-
-CHOP = ((8, 2), (10, 1), (11, 1), (12, 2), (14, 2))  # her answer in every fourth bar: (step, steps long)
-
-
-def play_chops(vocal: np.ndarray, form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int) -> np.ndarray | None:
-    """One sung syllable, cut out and played like an instrument: teased at the end of the build, then
-    answering the lead in the drop. Pitched by speed, which is what gives chops their bright, cut-up sound."""
-    from .timing import syllables
-
-    bars = a.bars()
-    best = None
-    for s in form.sections:
-        if s.kind not in ("drop", "lift", "build"):
-            continue
-        for p in range(s.start, s.end):
-            if not form.sung[p]:
-                continue
-            step = (bars[p][-1] - bars[p][0]) / 16
-            clip = vocal[:, int(bars[p][0] * sr) : int(bars[p][-1] * sr)]
-            for t in syllables(clip, sr)[0]:
-                note = next((m for at, d, m in melody.get(form.order[p], []) if at - 1 <= t / step and at + d >= t / step + 1.5), None)
-                i = int(t * sr)
-                piece = clip[:, i : i + int(0.26 * sr)]
-                if note is None or piece.shape[1] < int(0.26 * sr):
-                    continue
-                e = np.sqrt((piece.reshape(2, 13, -1) ** 2).mean(axis=(0, 2)))
-                worth = float(e.mean() * (e[3:].min() / (e.max() + 1e-9)) ** 0.5)  # loud, and still ringing at the end
-                if best is None or worth > best[0]:
-                    best = (worth, piece.copy(), note)
-        if best and s.kind == "lift":
-            break
-    if best is None:
-        return None
-    _, piece, note = best
-    piece = fx.highpass(piece, sr, 200) / (np.abs(piece).max() + 1e-9)
-    out = np.zeros((2, n), dtype=np.float32)
-
-    def play(t, seconds, midi, gain):
-        speed = 2 ** ((midi - note) / 12)
-        k = min(int(seconds * sr), int(piece.shape[1] / speed) - 2)
-        i = int(t * sr)
-        if k < 200 or i + k > n:
-            return
-        x = np.stack([np.interp(np.arange(k) * speed, np.arange(piece.shape[1]), ch) for ch in piece])
-        x *= np.clip(np.arange(k) / (0.004 * sr), 0, 1) * np.clip((k - np.arange(k)) / (0.02 * sr), 0, 1)
-        out[:, i : i + k] += gain * x
-
-    def ladder(p):  # chord notes from her pitch upwards
-        c = a.chords[min(p, len(a.chords) - 1)] if a.chords else Chord(a.key_root, "maj" if a.mode == "major" else "min")
-        tones = {(c.root + o) % 12 for o in (0, 4 if c.quality == "maj" else 3, 7)}
-        return [m for m in range(note - 1, note + 15) if m % 12 in tones]
-
-    stop = breaks(form.sections)
-    for s in form.sections:
-        if s.kind == "drop":
-            for p in range(s.start + 3, s.end, 4):
-                if p in stop or form.sung[p]:
-                    continue
-                step, up = (bars[p][-1] - bars[p][0]) / 16, ladder(p)
-                for (at, d), rung in zip(CHOP, (1, 2, 2, 3, 1)):
-                    play(bars[p][0] + at * step, d * step * 0.95, up[min(rung, len(up) - 1)], 1.0)
-        elif s.kind == "build":
-            for p, every in ((s.end - 3, 2), (s.end - 2, 1)):
-                if p >= s.start:
-                    step, up = (bars[p][-1] - bars[p][0]) / 16, ladder(p)
-                    for at in range(8 if every == 2 else 0, 16, every):
-                        play(bars[p][0] + at * step, every * step * 0.9, up[min(at // 6, len(up) - 1)], 0.22 + 0.02 * at)
     return out
 
 
@@ -1090,7 +1022,6 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     if hook is not None and not hook.any():
         hook = None
     crowd = club and g.form in ANTHEMIC
-    chops = play_chops(stems["vocals"], form, melody, a, sr, n) if crowd and gains["vocals"] > 0 else None
     new_drums = "drums" in buses
     new_bass = "bass" in buses or any(l.sound == "kick808" for l in everything)
 
@@ -1198,11 +1129,6 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     vocal = vocal + _vocal_space(vocal, sr, a, (1 - closeness) * (1 + 1.5 * min(0.4, g.reverb)), throws)
     if hook is not None:
         buses["hook"] = hook
-    if chops is not None:
-        hot = np.abs(chops).max(axis=0) > 0.02
-        if hot.any():
-            chops = chops * 10 ** ((ref - _db(chops[:, hot])) / 20)
-            buses["chops"] = fx.delay(fx.reverb(chops, sr, size=1.2, mix=0.15), sr, 45.0 / a.bpm, feedback=0.25, mix=0.15)
 
     if club:  # breakdowns hold back so that drops can hit; without this the singer makes breaks the loudest part
         # First the music against the voice: sparse under a verse, a wall of sound by the build.

@@ -293,7 +293,7 @@ def test_drop_lead_is_the_songs_tune_on_one_rhythm():
     for mode, chords in (("major", [Chord(7, "maj"), Chord(9, "maj"), Chord(11, "min"), Chord(2, "maj")]),
                          ("minor", [Chord(2, "min"), Chord(10, "maj"), Chord(5, "maj"), Chord(0, "maj")])):
         line = remix.anthem_line(phrase, 2, mode, chords)
-        assert all(tuple(at for at, _, _ in bar) == remix.HOPS for bar in line[:3]) and max(at + d for at, d, _ in line[3]) <= 8
+        assert all(tuple(at for at, _, _ in bar) == remix.HOPS for bar in line[:3]) and line[3][-1][:2] == (12, 4)  # the last bar lands and holds
         assert [i for i, c in enumerate(genres.ANTHEM) if c != "."] == list(remix.HOPS)  # lead and chords hit together
         for bar, c in zip(line, chords):
             tones = {(c.root + o) % 12 for o in (0, 4 if c.quality == "maj" else 3, 7)}

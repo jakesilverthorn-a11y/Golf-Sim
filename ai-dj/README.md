@@ -51,8 +51,7 @@ combination, and click **Use these settings** on any result to go back to it.
    phrase, percussion arriving piece by piece, and a second verse that keeps a light beat.
    Progressive house follows published recreations of Avicii's songs: strummed guitar under the
    voice, then piano and saws. EDM and progressive house share a drop built for a crowd: lead and
-   chords hit one rhythm, playing the song's own chorus tune; everything ducks under the kick; her
-   chopped voice answers every fourth bar; the music stops for one sung bar and slams back in; and
+   chords hit one rhythm, playing the song's own chorus tune; everything ducks under the kick; the music stops for one sung bar and slams back in; and
    the second drop is longer and bigger than the first.
 5. **Re-voice.** The vocals can be pitch-shifted with or without their formants, auto-tuned
    to the song's key, harmonised in key, vocoded against the chords, and more.
