@@ -16,7 +16,7 @@ second song, and layer in new instruments that follow the song's beat and chords
 | **Voice** (21 presets) | deeper, higher, masculine, feminine, child, chipmunk, giant, demon, robot, hard auto-tune, pop polish, alien, vocoder, whisper, choir, angelic, telephone, old radio, megaphone, stadium. Plus separate controls for pitch, character (formants), auto-tune amount, harmonies (third, fifth, octaves, choir), double-tracking, voice reverb/echo, tone colour, vocal level |
 | **The song's own parts** | levels for vocals, drums, bass and everything else (neural splitter) |
 | **Mash-up** | add a second song's vocals, instrumental, drums or the whole thing, auto-matched to tempo, key and downbeat |
-| **Instruments** (50) | drums & percussion, 808s, basses (reese, wobble, log drum...), guitars, banjo, sitar, fiddle, strings, keys, accordion, synths, chiptune, choir, brass, flute, marimba, vibes, steel pan, bells, risers and impacts. In the app every part is a step grid you can edit |
+| **Instruments** (54) | drums & percussion, 808s, basses (reese, wobble, log drum...), guitars, banjo, sitar, fiddle, strings, keys, accordion, synths, chiptune, choir, brass, flute, marimba, vibes, steel pan, bells, risers and impacts. In the app every part is a step grid you can edit |
 | **Effects** (23, each with an amount) | reverb, echo, chorus, flanger, phaser, tremolo, trance gate, auto-pan, 8D, lo-fi, telephone, underwater, bass boost, bright, warm, distortion, bitcrusher, stereo wide, mono, sidechain pump, filter sweep, stutter, tape stop |
 | **Mix & output** | 3-band EQ, low/high cut, stereo width, loudness, fades, DJ intro/outro bars, start/end, MP3/WAV/FLAC |
 | **AI** | the AI producer turns "sad slowed country version with a deep voice" into all of the above; Claude designs new genres; MusicGen re-performs the song |
@@ -201,7 +201,7 @@ effects and feed them back with `--preset`.
 | `djai/warp.py` | moves a performance onto a steady beat grid |
 | `djai/remix.py` | the remix engine: structure, arrangement, balance, DJ intro/outro |
 | `djai/voice.py` | voice changer: pitch and formants, auto-tune, harmonies, vocoder, robot, whisper... |
-| `djai/instruments.py` | 50 synthesised instruments and the beat-locked step sequencer |
+| `djai/instruments.py` | 54 synthesised instruments and the beat-locked step sequencer |
 | `djai/genres.py` | the 45 genre presets and genre mash-ups |
 | `djai/pipeline.py` | remix types, effects list, and the whole chain |
 | `djai/claude.py` | how the app talks to Claude: time limits, form limits, plain errors |
