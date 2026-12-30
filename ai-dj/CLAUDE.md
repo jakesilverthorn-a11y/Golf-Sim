@@ -27,6 +27,14 @@ djai transform song.mp3 -g avicii -o out.mp3
 - Outside the drop a club style is a `remix.Scene`: who plays under the verse, the lift and the build, and how much of the
   song's own band stays (`band`). With 70% of the band left in, every style's verse was the same recording again.
   `effects.club_width` keeps drops as narrow as the pros' (sides -4 dB or less, 0.3-5 kHz): ours had crept to 0.
+- A drop has its own chords (`remix.drop_chords`): a loop the style likes (`Drop.loops`), used only where it rubs no worse
+  against the sung notes than the song's own (`_rub`), the same in every drop of a song. EDM, progressive, country and
+  tropical keep the song's chords, as Gervais did with Young and Beautiful (IV V vi I, 116 -> 126 BPM). Measured in 65
+  drops of two DJ sets: a new chord every 3 bars in the drop against 1.8 before it, and 70% of bars repeat the one four before.
+- A drop grows (upper middle +1 dB after 8 bars, +2 dB after 12 in those sets) and the last one is no copy of the first:
+  `Drop.last` is a part only it has, and the tune is doubled an octave up.
+- Speed: 86% of tempo changes in 1,557 real DJ mixes are under 5% (Kim et al. 2020); Sound On Sound calls 10% safe and 30%
+  a chipmunk. Past 25% the app says so and names styles nearer the song's speed.
 - The song's own instrument only colours a drop (`remix.COLOUR`, -8 dB). When it led, all styles of one song were
   the same organ and the listener noticed at once. It leads only when chosen by hand (`Palette.front`).
 - To check that styles differ, render several on *one* song and compare the first drops pairwise (MFCC distance): below

@@ -435,6 +435,18 @@ def logdrum(sr, freqs, dur):
     return x.astype(np.float32)
 
 
+def reversebass(sr, freqs, dur):
+    """Hardstyle's other half: a driven saw that swells in between the kicks and stops dead at the next one."""
+    n = int(dur * sr)
+    f = freqs[0]
+    x = np.tanh(2.5 * (_saw(f, n, sr) + 0.8 * np.sin(2 * np.pi * f * np.arange(n) / sr)))
+    x = _filt(x, sr, "lowpass", 700)
+    swell = np.clip(np.linspace(0, 1.25, n), 0, 1) ** 1.5
+    k = min(n, int(0.008 * sr))
+    swell[n - k :] *= np.linspace(1, 0, k)
+    return (x * swell * 0.8).astype(np.float32)
+
+
 def reese(sr, freqs, dur):
     """Drum & bass reese: two detuned saws beating against each other."""
     f = freqs[0]
@@ -648,7 +660,7 @@ VOICES = {
     "kick": kick, "clubkick": clubkick, "kick808": kick808, "hardkick": hardkick, "snare": snare, "clap": clap, "rim": rim, "snap": snap,
     "hat": hat, "openhat": openhat, "ride": ride, "shaker": shaker, "tambourine": tambourine, "crash": crash,
     "cowbell": cowbell, "conga": conga, "clave": clave, "snareroll": snareroll, "riser": riser, "uplifter": uplifter, "impact": impact,
-    "bass": bass_saw, "sub": sub, "upright": upright, "reese": reese, "wobble": wobble, "logdrum": logdrum,
+    "bass": bass_saw, "sub": sub, "upright": upright, "reese": reese, "reversebass": reversebass, "wobble": wobble, "logdrum": logdrum,
     "pluck": pluck, "banjo": banjo, "strum": strum, "guitar": guitar, "power": power, "sitar": sitar,
     "supersaw": supersaw, "anthem": anthem, "softlead": softlead, "pad": pad, "strings": strings, "choir": choir, "brass": brass,
     "piano": piano, "warmpiano": warmpiano, "rhodes": rhodes, "organ": organ, "accordion": accordion,
@@ -657,13 +669,13 @@ VOICES = {
 }
 DRUMS = {"kick", "clubkick", "ride", "hardkick", "snare", "clap", "snap", "rim", "hat", "openhat", "shaker", "tambourine", "crash",
          "cowbell", "conga", "clave", "snareroll", "riser", "impact"}
-BASS = {"bass", "sub", "upright", "reese", "wobble", "logdrum", "kick808"}
+BASS = {"bass", "sub", "upright", "reese", "reversebass", "wobble", "logdrum", "kick808"}
 
 # How instruments are grouped in menus
 CATEGORIES = {
     "Drums & percussion": ["kick", "clubkick", "kick808", "hardkick", "snare", "clap", "snap", "rim", "hat", "openhat", "ride", "shaker",
                            "tambourine", "crash", "cowbell", "conga", "clave"],
-    "Bass": ["bass", "sub", "upright", "reese", "wobble", "logdrum"],
+    "Bass": ["bass", "sub", "upright", "reese", "reversebass", "wobble", "logdrum"],
     "Guitars & strings": ["strum", "guitar", "power", "pluck", "banjo", "sitar", "fiddle", "strings"],
     "Keys": ["piano", "warmpiano", "rhodes", "organ", "accordion"],
     "Synths": ["supersaw", "anthem", "softlead", "pad", "lead", "chip"],
@@ -685,7 +697,7 @@ DEFAULT_PARTS = {
     "conga": ("..x.x..x..x.x..x", "R", 2, 1), "clave": ("x..x..x...x.x...", "R", 2, 1), "snareroll": ("." * 12 + "xxxx", "R", 2, 1),
     "riser": ("x" + "." * 63, "R", 2, 64), "impact": ("X" + "." * 63, "R", 2, 1),
     "bass": ("x.x.x.x.x.x.x.x.", "R", 1, 1), "sub": ("x.......x.......", "R", 1, 7), "upright": ("x.......x.......", "R5", 1, 6),
-    "reese": ("x...............", "R", 1, 15), "wobble": ("x.......x.......", "R", 1, 8), "logdrum": ("x..x..x.....x...", "R", 1, 2),
+    "reversebass": ("..x...x...x...x.", "R", 1, 2), "reese": ("x...............", "R", 1, 15), "wobble": ("x.......x.......", "R", 1, 8), "logdrum": ("x..x..x.....x...", "R", 1, 2),
     "pluck": ("x..x..x...x..x..", "A", 3, 1), "banjo": ("x.xx.xx.x.xx.xx.", "A", 3, 2), "strum": ("x...x.x.x...x.x.", "C", 3, 3),
     "guitar": ("x.x.x.x.x.x.x.x.", "A", 3, 2), "power": ("x.x.x.x.x.x.x.x.", "R", 2, 1), "sitar": ("x..x..x.x.......", "A", 3, 3),
     "fiddle": ("x...x...x...x...", "A", 4, 4), "strings": ("x...............", "C", 3, 16),
@@ -733,7 +745,8 @@ class Layer:
     pattern: one character per 16th note, 16 per bar (32 = a 2-bar loop, etc.).
              'X' accent, 'x' normal, '-' ghost note, '.' rest.
     notes:   for tonal voices, cycles across the hits in a bar:
-             R root, 3 third, 5 fifth, 7 seventh, 8 octave, C whole chord, A arpeggio (next chord tone).
+             R root, 3 third, 5 fifth, 7 seventh, 8 octave, C whole chord, J the same with its seventh (where the style
+             asked for one), A arpeggio (next chord tone).
     """
 
     sound: str
@@ -763,10 +776,10 @@ def _chord_freqs(chord: Chord, octave: int, symbol: str, arp_index: int) -> tupl
     third = 4 if chord.quality == "maj" else 3
     seventh = 11 if chord.quality == "maj" else 10
     tones = {"R": 0, "3": third, "5": 7, "7": seventh, "8": 12}
-    if symbol == "C":
+    if symbol in "CJ":
         # voice-lead: keep the chord inside one octave so changes move by small steps, not leaps
         low = 12 * (octave + 2) - 5
-        return tuple(midi_to_hz(low + (chord.root + o - low) % 12) for o in (0, third, 7))
+        return tuple(midi_to_hz(low + (chord.root + o - low) % 12) for o in (0, third, 7) + ((chord.seventh,) if symbol == "J" and chord.seventh else ()))
     if symbol == "A":
         arp = [0, third, 7, 12, 7, third]
         return (midi_to_hz(base + 12 + arp[arp_index % len(arp)]),)

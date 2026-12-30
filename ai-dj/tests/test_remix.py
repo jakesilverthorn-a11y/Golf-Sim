@@ -619,3 +619,55 @@ def test_a_drop_is_never_wider_than_a_club_record():
     narrow = fx.stereo_width(wide, 0.4)
     assert fx.club_width(narrow, SR, narrow) is narrow  # nothing to do, nothing done
     np.testing.assert_allclose(fx.club_width(wide, SR, wide).mean(0), wide.mean(0), atol=1e-6)  # the middle stays
+
+
+MAJ = lambda *names: [Chord({"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9}[n[0]], "min" if n.endswith("m") else "maj") for n in names]  # noqa: E731
+
+
+def test_drop_chords_suit_the_style_and_the_singer():
+    song = MAJ("F", "G", "Am", "C") * 4
+    house = [[(0, 16, 57)]] * 16  # she holds an A, at home in every chord below but G and Em
+    got, new = remix.drop_chords(song, house, remix.DROPS["techno"], 0, "major")
+    assert new and len({c.root for c in got}) == 1  # techno sits on one chord
+    got, new = remix.drop_chords(song, [[]] * 16, remix.DROPS["trance"], 0, "major")
+    assert new and [c.name for c in got[:8]] == ["Am", "Am", "F", "F", "C", "C", "G", "G"]
+    kept, new = remix.drop_chords(song, house, remix.DROPS["edm"], 0, "major")
+    assert not new and kept == song  # Gervais kept the song's chords, and so does EDM
+    assert {c.seventh for c in remix.drop_chords(song, [[]] * 16, remix.DROPS["house"], 0, "major")[0]} == {10, 11}
+
+
+def test_new_chords_never_rub_against_what_is_sung():
+    song = MAJ("F", "G", "Am", "C") * 4
+    tones = {"F": 65, "G": 67, "A": 69, "C": 72}
+    sung = [[(0, 16, tones[c.name[0]])] for c in song]  # she sings every root
+    for name, drop in remix.DROPS.items():
+        got, new = remix.drop_chords(song, sung, drop, 0, "major")
+        assert remix._rub(got, sung) <= remix._rub(remix.own_loop(song), sung) + 0.08, name
+    odd = [Chord(1, "maj"), Chord(6, "min")] * 8  # nothing like the key it was given: leave it alone
+    assert not remix.drop_chords(odd, [[]] * 16, remix.DROPS["trance"], 0, "major")[1]
+
+
+def test_one_chord_heard_wrongly_does_not_trip_the_loop():
+    song = MAJ("F", "G", "Am", "C") * 4
+    heard = list(song)
+    heard[6] = Chord(4, "min")
+    assert remix.own_loop(heard) == song
+
+
+def test_the_last_drop_is_bigger_and_every_drop_grows():
+    S = remix.Section
+    secs = [S(0, 8, 1, kind="verse"), S(8, 16, 2, True, kind="build"), S(16, 40, 3, kind="drop"), S(40, 48, 2, True, kind="build"),
+            S(48, 72, 3, kind="drop"), S(72, 74, 1, kind="ring")]
+    for name in remix.DROPS:
+        g = genres.get(name)
+        parts = remix._club_parts(g.layers, secs, [], g.form, genre=name)
+        at = lambda b: {l.name for l in parts if l.bars and b in l.bars}  # noqa: E731
+        assert "higher chords" in at(26) and "higher chords" not in at(18), name
+        assert {n for n in at(50) if n.startswith("last drop's")} and not {n for n in at(18) if n.startswith("last drop's")}, name
+
+
+def test_a_song_counted_twice_as_fast_as_anyone_would_is_halved():
+    from djai.analysis import Analysis, retime
+    a = Analysis(bpm=256.0, beats=np.arange(65) * 60 / 256, downbeat=0, key_root=0, mode="major", chords=MAJ("F", "F", "G", "G") * 4)
+    b = retime(a, 1.0, 0, 0.5)
+    assert b.bpm == 128 and [c.name for c in b.chords[:4]] == ["F", "G", "F", "G"]

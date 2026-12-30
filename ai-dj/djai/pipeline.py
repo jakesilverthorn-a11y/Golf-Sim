@@ -25,7 +25,7 @@ from . import effects as fx
 from . import palette, remix, warp
 from .analysis import Analysis, analyze, refine_with_stems, retime
 from .audio import SR, fit_length
-from .genres import Genre, fuse
+from .genres import GENRES, Genre, fuse
 from .genres import get as get_genre
 from .instruments import Layer, render_layers, step_grid
 from .progress import Mistake
@@ -406,6 +406,9 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
         rate = 1.0
     if g and beat_mult != 1.0:
         notes.append(f"treating the song as {'double' if beat_mult == 2 else 'half'}-time to fit {g.label}")
+    if g and not opts.bpm and not opts.tempo and max(rate, 1 / rate) > 1.25:  # past 10% a voice begins to sound worked on; at 30% it is a chipmunk, or asleep
+        near = [x for _, x in sorted((abs(math.log(choose_rate(current.bpm, *o.bpm_range)[0])), o.label) for o in GENRES.values() if o.category == "Electronic" and o.name != g.name)][:3]
+        notes.append(f"{g.label} makes this singer {abs(rate - 1):.0%} {'faster' if rate > 1 else 'slower'}, which can be heard; {', '.join(near)} suit this song's speed better")
     final = retime(current, rate, int(round(semitones)), beat_mult)
     notes.append(f"{original.bpm:.1f} BPM -> {final.bpm:.1f} BPM; key {original.key} -> {final.key}")
 

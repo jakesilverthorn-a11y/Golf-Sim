@@ -325,7 +325,7 @@ _add(Genre(
     bpm_range=(125, 129), swing=0.1, original_drums=0.25, original_lowcut=130, sidechain=0.55, reverb=0.1, eq=(2, 0, 1), builds=True,
     layers=[L("clubkick", FOUR_ON_FLOOR, gain_db=-1), L("clap", BACKBEAT, gain_db=-3), L("shaker", SIXTEENTHS, gain_db=-12),
             L("openhat", OFFBEAT_8, gain_db=-5), L("conga", "..x....x..x.x...", gain_db=-14, pan=0.3),
-            L("bass", "..x.x..x..x.x..x", notes="RR8R", octave=1, gain_db=-5, length=1.2)],
+            L("bass", "..X...X..X....X...X...X..X..X.X.", notes="RRR8", octave=1, gain_db=-5, length=1.3)],
     ai_prompt="groovy tech house, rolling bassline, shuffled percussion, club", category="Electronic",
 ))
 _add(Genre(
@@ -371,8 +371,9 @@ _add(Genre(
 ))
 _add(Genre(
     name="hardstyle", description="Hardstyle: distorted pitched kicks, screeching supersaw leads, euphoric build-ups.",
-    bpm_range=(150, 155), original_drums=0.15, original_lowcut=180, saturation=0.3, reverb=0.2, width=1.3, eq=(1, 0, 2), builds=True,
+    bpm_range=(145, 153), original_drums=0.15, original_lowcut=180, saturation=0.3, reverb=0.2, width=1.3, eq=(1, 0, 2), builds=True,
     layers=[L("hardkick", FOUR_ON_FLOOR, gain_db=-1), L("clap", BACKBEAT, gain_db=-4), L("openhat", OFFBEAT_8, gain_db=-5),
+            L("reversebass", "..X...X...X...X.", octave=1, gain_db=-5, length=1.9),
             L("supersaw", "x..x..x.x..x..x.", notes="A", octave=4, gain_db=-13, length=2)],
     ai_prompt="euphoric hardstyle, distorted kick drums, screeching supersaw lead", category="Electronic",
 ))

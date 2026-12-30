@@ -51,7 +51,7 @@ combination, and click **Use these settings** on any result to go back to it.
    bridges and extra choruses are left out. The voice is brightened to a finished-record tone.
    Every style has its own drop, running order and speed: piano stabs and a beat that never quite
    stops for house, 16 bars of big synth riff for EDM, banjo and fiddle for country EDM, a gated
-   lead for trance, and so on. The verse, lift and build are played by the style's instruments too. Another network listens for the instruments in the recording, and
+   lead for trance, and so on. The verse, lift and build are played by the style's instruments too, and the drop gets chords the style likes when they fit what is sung. Another network listens for the instruments in the recording, and
    those play along quietly behind the style's own, with a second one joining for the last drop.
    Which of a style's rhythms is used comes from how the chorus is sung, and recordings that are slightly sharp or flat are moved into tune
    with the new parts. *Drop sound* in the app (`--drop-sound`) puts an instrument of your choice in front.

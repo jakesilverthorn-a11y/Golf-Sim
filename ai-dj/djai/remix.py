@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections import Counter
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -359,6 +360,9 @@ class Drop:
     gate: float = 0.85  # how much of each note sounds: short is tight, long is lush
     wide: str = ""  # a long chord behind the later bars, for styles that float; without it the gaps stay gaps
     loud: tuple[float, float, float, float] = (3.0, -1.0, -0.5, 1.0)  # drums, bass, chords, tune: dB against the voice
+    loops: tuple[str, ...] = ()  # chords the style likes, a bar each, as degrees of the minor scale; none: the song's own
+    rich: bool = False  # chords with their seventh
+    last: tuple[str, str, str, int] = ("pluck", "xxxxxxxxxxxxxxxx", "A", 5)  # what only the last drop has: sound, pattern, notes, octave
 
 
 @dataclass(frozen=True)
@@ -377,32 +381,43 @@ _ANTHEMS = [("anthem", 0, 1.0), ("anthem", -12, 0.25), ("anthem", 12, 0.3), ("pl
 DROPS = {
     "edm": Drop(("supersaw", 3, 1.8), RHYTHMS, _ANTHEMS, [("anthem", 12, 0.35)], gate=0.7, loud=(3.0, -1.0, 1.0, 2.5)),
     "progressive_house": Drop(("piano", 3, 2.6), ("X.....X...X..X..", "X..X....X..X..X.", "X.....X.X.....X."),
-                              [("piano", 0, 1.0), ("piano", 12, 0.6), ("softlead", 0, 0.5)], [("anthem", 0, 0.6), ("brass", 0, 0.4)], riff="X.X.X..X..X.X.X.", gate=1.0, loud=(2.5, -1.0, 1.0, 2.5)),
+                              [("piano", 0, 1.0), ("piano", 12, 0.6), ("softlead", 0, 0.5)], [("anthem", 0, 0.6), ("brass", 0, 0.4)], riff="X.X.X..X..X.X.X.", gate=1.0, loud=(2.5, -1.0, 1.0, 2.5), last=("strings", "X...............", "C", 4)),
     "country_edm": Drop(("strum", 3, 1.8), ("X..X..X.X..X..X.", "X.X..X..X.X..X.."),
-                        [("banjo", 0, 1.0), ("fiddle", 0, 0.9), ("guitar", -12, 0.5)], [("fiddle", 12, 0.5), ("anthem", 0, 0.5)], gate=0.7, loud=(3.0, -1.0, 0.5, 2.5)),
+                        [("banjo", 0, 1.0), ("fiddle", 0, 0.9), ("guitar", -12, 0.5)], [("fiddle", 12, 0.5), ("anthem", 0, 0.5)], gate=0.7, loud=(3.0, -1.0, 0.5, 2.5), last=("banjo", "x.xxx.xxx.xxx.xx", "A", 4)),
     "house": Drop(("piano", 4, 1.5), ("X..X..X...X.X...", "X..X...X..X..X..", "X.X..X....X..X.."),
-                  [("pluck", 0, 1.0), ("supersaw", 0, 0.35)], [("piano", 12, 0.6)], riff="..X..X..X..X....", says=".x.x", gate=0.6, loud=(3.0, -0.5, 3.5, 0.5)),
+                  [("pluck", 0, 1.0), ("supersaw", 0, 0.35)], [("piano", 12, 0.3)], riff="..X..X..X..X....", says=".x.x", gate=0.6, loud=(3.0, -0.5, 3.5, 0.5),
+                      loops=("1 1 6 7", "6 7 1 1"), rich=True, last=("strings", "X...............", "5", 5)),
     "tech_house": Drop(("organ", 3, 0.9), ("..X.......X..X..", "...X..X.....X..."), [("pluck", 0, 1.0), ("lead", -12, 0.4)], [("lead", 0, 0.3)],
-                       riff="X..X..X.........", says="...x", gate=0.5, loud=(3.0, 1.0, 1.5, 1.0)),
+                       riff="X..X..X.........", says="...x", gate=0.5, loud=(3.0, 1.0, 1.5, 1.0),
+                      loops=("1 1 1 1 7 7 1 1", "1 1 1 1 6 6 1 1", "1 1 1 1 4 4 1 1"), last=("marimba", "x..x..x...x..x..", "A", 5)),
     "techno": Drop(("power", 2, 0.8), ("X..X..X.........", "..X..X..X..X...."), [("lead", 0, 1.0), ("supersaw", -12, 0.3)], [("lead", 12, 0.3)],
-                   riff="X..X..X..X..X...", says="..xx", gate=0.4, loud=(3.5, 0.0, 1.0, 1.5)),
+                   riff="X..X..X..X..X...", says="..xx", gate=0.4, loud=(3.5, 0.0, 1.0, 1.5),
+                      loops=("1 1 1 1 1 1 1 1", "6 6 6 6 1 1 1 1", "4 4 4 4 1 1 1 1"), last=("bell", "..x..x..x..x..x.", "R5", 5)),
     "trance": Drop(("supersaw", 3, 1.2), ("..X...X...X...X.",), [("pluck", 0, 1.0), ("bell", 0, 0.5), ("supersaw", 0, 0.45)], [("supersaw", 0, 0.5), ("pluck", 12, 0.5)],
-                   riff="X.XXX.XXX.XXX.X.", gate=0.7, wide="strings", loud=(2.5, -0.5, -1.5, 2.0)),
+                   riff="X.XXX.XXX.XXX.X.", gate=0.7, wide="strings", loud=(2.5, -0.5, 0.0, 2.0),
+                      loops=("1 1 6 6 3 3 7 7", "1 1 7 7 6 6 7 7", "1 1 3 3 6 6 7 7"), last=("supersaw", "x.xxx.xxx.xxx.xx", "A", 5)),
     "hardstyle": Drop(("supersaw", 3, 3.0), ("X.....X.....X...", "X...X.....X.X..."), [("lead", 0, 1.0), ("lead", 12, 0.5), ("anthem", 0, 0.3)], [("choir", 0, 0.6), ("anthem", 0, 0.3)],
-                      riff="X...X.X.X...X.X.", gate=0.95, loud=(4.0, -1.0, -2.0, 2.0)),
+                      riff="X...X.X.X...X.X.", gate=0.95, loud=(4.0, -1.0, -2.0, 2.0),
+                      loops=("1 6 3 7", "1 7 6 7", "6 7 1 1"), last=("strings", "x.x.x.x.x.x.x.x.", "C", 4)),
     "dubstep": Drop(("supersaw", 3, 2.5), ("X.............X.", "X.....X........."), [("lead", 0, 1.0), ("chip", 0, 0.3)], [("supersaw", 0, 0.5)],
-                    riff="........X.X.X...", says=".x.x", gate=0.7, loud=(3.0, 2.5, 0.5, 1.5)),
+                    riff="........X.X.X...", says=".x.x", gate=0.7, loud=(3.0, 2.5, 0.5, 1.5),
+                      loops=("6 6 7 7 1 1 1 1", "1 1 6 6 3 3 7 7", "1 1 7 7 6 6 7 7"), last=("choir", "X...............", "C", 4)),
     "dnb": Drop(("piano", 4, 1.8), ("X.....X.........", "X..X......X....."), [("softlead", 0, 1.0), ("pluck", 0, 0.6)], [("strings", 0, 0.8)],
-                riff="X.....X...X.....", gate=0.7, wide="strings", loud=(3.0, 0.5, 0.0, 1.5)),
+                riff="X.....X...X.....", gate=0.7, wide="strings", loud=(3.0, 0.5, 0.0, 1.5),
+                      loops=("1 1 6 6 3 3 7 7", "6 6 7 7 1 1 1 1", "1 1 6 6 4 4 7 7"), rich=True, last=("bell", "x..x..x...x..x..", "A", 5)),
     "future_bass": Drop(("supersaw", 4, 2.8), ("X..X..X.X..X..X.", "X.X...X.X...X.X."), [("bell", 0, 1.0), ("chip", 0, 0.35)], [("softlead", 0, 0.6)],
-                        riff="..X.X.....X.X.X.", gate=0.8, loud=(2.0, 0.0, 2.0, -1.5)),
+                        riff="..X.X.....X.X.X.", gate=0.8, loud=(2.0, 0.0, 2.0, -1.5),
+                      loops=("6 7 5 1", "6 5 1 3", "1 6 7 5"), rich=True),
     "ukgarage": Drop(("organ", 3, 1.1), ("...X..X.....X...", "..X..X....X..X.."), [("softlead", 0, 1.0), ("pluck", 0, 0.7)], [("vibes", 12, 0.5)],
-                     riff="X..X....X.X..X..", says="x.xx", gate=0.6, loud=(3.0, 2.0, -1.5, -1.0)),
+                     riff="X..X....X.X..X..", says="x.xx", gate=0.6, loud=(3.0, 2.0, -1.5, -1.0),
+                      loops=("6 6 5 5", "6 5 1 1", "1 1 6 5"), rich=True, last=("vibes", "...x..x.....x.x.", "A", 5)),
     "jersey_club": Drop(("pluck", 4, 1.0), ("X..X..X.........", "X..X..X...X....."), [("bell", 0, 1.0), ("pluck", 0, 0.6)], [("softlead", 0, 0.6)],
-                        riff="........X.X..X..", gate=0.5, loud=(3.5, 1.0, 0.5, 0.5)),
+                        riff="........X.X..X..", gate=0.5, loud=(3.5, 1.0, 0.5, 0.5),
+                      loops=("6 5 1 1", "1 1 6 7"), rich=True, last=("bell", "x.....x.....x...", "A", 5)),
     "synthwave": Drop(("supersaw", 3, 5.0), ("X.......X.....X.", "X.....X.X......."), [("lead", 0, 1.0), ("softlead", -12, 0.5)], [("supersaw", 0, 0.5)],
-                      riff="X...X.X...X.X...", gate=1.0, wide="strings", loud=(2.0, 0.0, -1.0, 1.0)),
-    "chiptune": Drop(("chip", 3, 1.0), ("X..X..X..X..X.X.",), [("chip", 0, 1.0)], [("chip", 12, 0.5)], riff="X.X.XX..X.X.XX..", gate=0.6),
+                      riff="X...X.X...X.X...", gate=1.0, wide="strings", loud=(2.0, 0.0, -1.0, 1.0),
+                      loops=("6 6 7 7 1 1 1 1", "1 1 6 6 3 3 7 7")),
+    "chiptune": Drop(("chip", 3, 1.0), ("X..X..X..X..X.X.",), [("chip", 0, 1.0)], [("chip", 12, 0.5)], riff="X.X.XX..X.X.XX..", gate=0.6, last=("chip", "xxxxxxxxxxxxxxxx", "A", 5)),
 }
 
 
@@ -473,6 +488,57 @@ FLOWS = {  # bars. Club styles roll on; festival ones stop, climb and hit
 
 
 COLOUR = -8.0  # dB: how far behind the style's own sounds the song's instrument plays
+
+
+_DEGREES = {1: (0, "min"), 3: (3, "maj"), 4: (5, "min"), 5: (7, "min"), 6: (8, "maj"), 7: (10, "maj")}  # of the minor scale
+
+
+def _with_seventh(c: Chord, home: int) -> Chord:
+    """Its seventh, from the scale: only the chord on the seventh degree has a flat one over a major third."""
+    return Chord(c.root, c.quality, 10 if c.quality == "min" or (c.root - home) % 12 == 10 else 11)
+
+
+def _rub(chords: list[Chord], tune: list[list]) -> float:
+    """How badly a sung tune rubs against chords, 0 to 1: time spent a semitone from a chord note without being on one."""
+    bad = total = 0.0
+    for c, bar in zip(chords, tune):
+        tones = {(c.root + o) % 12 for o in (0, 4 if c.quality == "maj" else 3, 7)}
+        for _, length, note in bar:
+            p = round(note) % 12
+            total += length
+            if p not in tones:
+                bad += length * (1.0 if (p + 1) % 12 in tones or (p - 1) % 12 in tones else 0.2)
+    return bad / total if total else 0.0
+
+
+def own_loop(chords: list[Chord]) -> list[Chord]:
+    """The song's chords as a loop of four or eight bars. Dance music goes round: in 65 drops of two DJ sets 70% of bars
+    have the chord of four bars before, and one chord heard wrongly would otherwise trip the riff."""
+    def vote(n):
+        got = [Counter((c.root, c.quality) for c in chords[i::n]).most_common(1)[0] for i in range(min(n, len(chords)))]
+        return [Chord(*c) for c, _ in got], sum(k for _, k in got) / len(chords)
+    (four, a), (eight, b) = vote(4), vote(8)
+    n, loop = (4, four) if a >= b - 0.15 else (8, eight)
+    return [loop[i % n] for i in range(len(chords))] if max(a, b) >= 0.6 else list(chords)
+
+
+def drop_chords(chords: list[Chord], tune: list[list], drop: Drop, key_root: int, mode: str) -> tuple[list[Chord], bool]:
+    """The chords of one drop, and whether they are new. A remixer writes new chords under the voice where the style
+    wants them, slower ones above all (three bars a chord in those 65 drops, against under two before them), and keeps
+    any that would rub against what is sung. tune: the sung notes, bar by bar, as `find_hooks` gives them."""
+    home = key_root if mode == "minor" else (key_root + 9) % 12
+    scale = {((home + o) % 12, q) for o, q in _DEGREES.values()}
+    best, new = own_loop(chords), False
+    if drop.loops and np.mean([(c.root, c.quality) in scale for c in chords]) >= 0.7:  # else the key is a guess
+        tries = []
+        for loop in drop.loops:
+            deg = [_DEGREES[int(d)] for d in loop.split()]
+            tries.append([Chord((home + deg[i % len(deg)][0]) % 12, deg[i % len(deg)][1]) for i in range(len(chords))])
+        rub = [_rub(t, tune) for t in tries]
+        pick = int(np.argmin([x + 0.02 * i for i, x in enumerate(rub)]))
+        if rub[pick] <= _rub(best, tune) + 0.08:
+            best, new = tries[pick], True
+    return [_with_seventh(c, home) for c in best] if drop.rich else best, new
 
 
 def drop_of(genre: str, form: str) -> Drop:
@@ -635,7 +701,16 @@ def crowd_drop(parts: list[Layer], sections: list[Section], drop: Drop = DROPS["
     quiet = dict(follow_energy=False)
     sound, octave, length = drop.body
     even = lambda x: 20 * float(np.log10(match_gain(x, "supersaw")))  # noqa: E731
-    out.append(Layer(sound, rhythm, notes="R" if sound == "power" else "C", octave=octave, gain_db=-1 + even(sound), length=length, bars=sorted(inside), name="chord body", **quiet))
+    voicing = "R" if sound == "power" else "J" if drop.rich else "C"
+    out.append(Layer(sound, rhythm, notes=voicing, octave=octave, gain_db=-1 + even(sound), length=length, bars=sorted(inside), name="chord body", **quiet))
+    # it grows: the pros' upper middle is 1 dB louder after eight bars and 2 dB after twelve, and the last drop is no copy
+    final = set(range(drops[-1].start, drops[-1].end)) if len(drops) > 1 else set()
+    grown = sorted(b for s in drops for b in range(s.start + PHRASE, s.end) if b not in final)
+    out.append(Layer(sound, rhythm, notes=voicing, octave=octave + 1, gain_db=(-5 if octave < 4 else -10) + even(sound), length=length, bars=grown, name="higher chords", **quiet))
+    out.append(Layer(sound, rhythm, notes=voicing, octave=octave + 1, gain_db=-3 + even(sound), length=length, bars=sorted(final - stop), name="last drop's higher chords", **quiet))
+    extra, pattern, notes, up = drop.last
+    out.append(Layer(extra, pattern, notes=notes, octave=up, gain_db=-9 + even(extra), length=16 if pattern.count(".") > 14 else 1.5, pan=0.25,
+                     bars=sorted(final - stop), name=f"last drop's {extra}", **quiet))
     if drop.wide:
         out.append(Layer(drop.wide, "X...............", notes="C", octave=4, gain_db=-13 + even(drop.wide), length=16, bars=late, name="floating chords", **quiet))
     if kick:
@@ -1387,10 +1462,15 @@ def play_hook(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int,
         for p in range(s.start, s.end):
             step = (bars[p][-1] - bars[p][0]) / 16
             under = 0.75 if form.sung[p] else 1.0  # steps back when she sings
+            under *= 1.25 if s is drops[-1] and len(drops) > 1 else 1.12 if p - s.start >= PHRASE else 1.0  # the tune itself grows, not only what is around it
             if p - s.start < riff - 1 and drop.says[(p - s.start) % 4] == ".":  # the chords and the bass have the floor
                 continue
             for at, length, note in tune(p):
-                voices = first + (join if s is drops[-1] else []) + (more if p - s.start >= PHRASE else [])
+                last = s is drops[-1] and len(drops) > 1
+                late = p - s.start >= PHRASE
+                voices = first + (join if s is drops[-1] else []) + (more if late or last else [])
+                if last or p - s.start >= PHRASE + 4:  # the tune an octave up as well: what makes the last one the big one
+                    voices = voices + [(first[0][0], first[0][1] + 12, first[0][2] * (0.5 if last else 0.3))]
                 for sound, octave, gain in voices:
                     f = 440.0 * 2 ** ((note + lift + octave - 69) / 12)
                     x = render_note(sound, sr, (f,), step * max(0.4, length * drop.gate)) * gain * under
@@ -1480,6 +1560,24 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
         palette = replace(palette, rhythm=pick_rhythm(sung, choices) if palette.voiced else choices[0])
         if palette.kit:
             notes.append(f"the drop {'plays' if palette.front else 'is coloured with'} this song's own instruments: {palette.describe()}")
+        fresh = []
+        if a.chords and g.form != "tropical":  # Kygo's piano plays the song's own chords all the way through
+            chords = [a.chords[min(b, len(a.chords) - 1)] for b in range(len(a.bars()))]
+            tune = [melody.get(o, []) if yes else [] for o, yes in zip(form.order, form.sung)]
+            style, spans = drop_of(g.name, g.form), [range(s.start, s.end) for s in sections if s.kind == "drop"]
+            every = [b for x in spans for b in x] if all(len(x) % PHRASE == 0 for x in spans) else []
+            if every:  # one song, one set of chords: judged on what is sung in all its drops
+                got, new = drop_chords([chords[b] for b in every], [tune[b] for b in every], style, a.key_root, a.mode)
+                fresh += [new]
+                for b, c in zip(every, got) if new else ():
+                    chords[b] = c
+            if not any(fresh):
+                for x in spans:
+                    chords[x.start : x.stop] = drop_chords(chords[x.start : x.stop], tune[x.start : x.stop], replace(style, loops=()), a.key_root, a.mode)[0]
+            a = replace(a, chords=chords)
+        if any(fresh):
+            first = next(s for s in sections if s.kind == "drop")
+            notes.append("new chords in the drop, in the song's key: " + " ".join(c.name for c in a.chords[first.start : first.start + 8]))
     bars = a.bars()
     n = stems["vocals"].shape[1]
     level = np.zeros(len(bars), dtype=int)
@@ -1527,6 +1625,8 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
         if g.name in SCENES:
             role_of["verse"] = SCENES[g.name].band  # under her, the style plays: with the whole band there every verse was the same
             role_of["intro"] = role_of["end"] = 0.5 + 0.5 * role_of["verse"]
+        if any(fresh):  # the band plays the old chords
+            role_of["drop"] = 0.0
         if g.form == "tropical":  # piano and strings are the band now
             role_of = {"intro": 0.0, "verse": 0.3, "lift": 0.15, "build": 0.1, "drop": 0.0, "end": 0.4, "ring": 0.4, "dj": 0.2}
         want = np.array([role_of[s.kind] for s in sections for _ in range(s.start, s.end)])

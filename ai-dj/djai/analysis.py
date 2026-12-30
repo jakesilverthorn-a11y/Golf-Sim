@@ -26,13 +26,14 @@ ANALYSIS_SR = 22050
 class Chord:
     root: int  # pitch class 0-11
     quality: str  # "maj" | "min"
+    seventh: int | None = None  # semitones above the root, for styles that play richer chords
 
     @property
     def name(self) -> str:
         return NOTE_NAMES[self.root] + ("m" if self.quality == "min" else "")
 
     def transposed(self, semitones: int) -> "Chord":
-        return Chord((self.root + semitones) % 12, self.quality)
+        return Chord((self.root + semitones) % 12, self.quality, self.seventh)
 
 
 @dataclass
@@ -301,6 +302,8 @@ def analyze(y: np.ndarray, sr: int, progress=None) -> Analysis:
 
     a = Analysis(bpm=bpm, beats=beats, downbeat=downbeat, key_root=key_root, mode=mode, duration=duration, meter=meter, pair=pair, rough=rough)
     a.chords = _bar_chords(chroma, frame_times, a.bars(), key_root, mode)
+    if bpm > 210:  # nobody counts that fast: the detector took the eighths for beats (it hears Zedd's Clarity at 256)
+        a = replace(retime(a, 1.0, 0, 0.5), rough=rough)
     return a
 
 

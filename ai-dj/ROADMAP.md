@@ -7,6 +7,7 @@ Newest listener feedback goes first: it outranks everything below it.
 ## Waiting to hear back
 
 - Every dance style rebuilt with its own drop, running order and speed, after Zedd's "Clarity": measured, not heard.
+- New chords in the drop where the style and the singer allow, drops that grow, a bigger last drop, hardstyle's reverse bass: measured, not heard.
 - Each club style's own verse, lift and build, and drops narrowed to club-record width: measured, not heard.
 - The song's own instruments as a colour behind the style, or in front when chosen (*Drop sound*).
 - The drop rebuilt from two DJ sets, and the new Country EDM style.
