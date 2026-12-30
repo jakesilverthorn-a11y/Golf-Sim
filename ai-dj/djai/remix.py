@@ -329,6 +329,8 @@ def arrange_tropical(layers: list[Layer], sections: list[Section]) -> list[Layer
         part("warmpiano", "X..x..x...x.x...", warm_v + beat_v + lift + build + dj, -6, "piano", length=3),
         part("warmpiano", "x...x..x..x..x..", drop, -12, "left hand bounce", notes="R5", octave=2, length=1.6),
         part("strings", "X...............", warm_v + lift + build + bars("end"), -14, "held strings", length=16.5),
+        part("strings", "X...............", [s.end - 1 for s in builds], -10, "strings into the drop", octave=4, length=16.5),  # a slow bar of silence is a hole
+        part("warmpiano", "X.......X...X...", [s.end - 1 for s in builds], -6, "piano into the drop", octave=4, length=8),
         part("strings", "X...............", lift + build, -19, "high strings", notes="5", octave=4, length=16.5),
         part("guitar", "x.x.x.x.x.x.x.x.", beat_v + lift, -15, "picked guitar", notes="A", octave=3, length=3, pan=0.35),
         part("marimba", "..x..x..x..x..x.", late, -15, "marimba", notes="A", octave=4, length=2, pan=-0.35),
@@ -1640,12 +1642,13 @@ def _flow(mix: np.ndarray, sections: list[Section], bars: list[np.ndarray], sr: 
         here = now[s.start : s.end]
         need = top + line - here
         typical = float(np.median(need))
-        need = np.minimum(need, typical + 5)  # an almost silent bar is not blown up into a noisy one
+        need = np.minimum(need, typical + 7)  # an almost silent bar is not blown up into a noisy one
         if s.kind == "drop":  # a drop's own hits and gaps are its shape
-            need = np.clip(need, -2.5, 2.5)
+            need = np.clip(need, -3.5, 3.5)
         else:
             need[here < top - 45] = typical
         eased = np.convolve(np.pad(need, 1, mode="edge"), [0.15, 0.7, 0.15], "valid")
+        eased = np.minimum(eased, np.maximum(need, eased - 6))  # what sticks out is turned down in full
         if s.kind == "build":
             eased[-1] = need[-1]
         move[s.start : s.end] = np.clip(eased, -12, 14)

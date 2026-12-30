@@ -227,7 +227,7 @@ def test_tropical_house_builds_up_the_way_kygo_does():
     assert not at(9) & {"kick", "snap", "tambourine", "sub", "bass"} and "warmpiano" in at(9)
     assert "bass" not in at(30) and {"bass", "sub", "kick", "tambourine", "strings", "warmpiano"} <= at(40)
     assert "snap" not in at(40) and "snap" in at(44)  # percussion arrives piece by piece
-    assert not at(39) - {"riser"}  # one bar of breath before the drop
+    assert not at(39) - {"riser", "strings", "warmpiano"}  # one bar of breath before the drop: no beat, no bass, but never a hole
     assert "kick" in at(52) and "bass" not in at(52)  # the second verse keeps a light beat
     bounce = [l.pattern for l in parts if 40 in l.bars and l.sound in ("bass", "strings") and l.length < 3]
     assert len(set(bounce)) == 1 and bounce[0][0] == "."  # chords and bass move together, off the kick
