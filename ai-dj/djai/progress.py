@@ -30,8 +30,8 @@ STAGES = {
     "parts": (("finding the tune", "building the DJ", "playing", "applying the genre"), 14.0),
     "master": (("mastering",), 5.0),
 }
-SPLIT = ("vocals", "drums", "bass", "dry")  # done ahead of time once a song is prepared
-PREPARE = ("vocals", "drums", "bass", "dry")
+SPLIT = ("vocals", "drums", "bass", "dry", "words")  # done ahead of time once a song is prepared
+PREPARE = ("vocals", "drums", "bass", "dry", "words")
 
 
 def _path() -> str:

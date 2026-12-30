@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -28,6 +29,7 @@ from .audio import fit_length
 from .genres import ANTHEM, Genre
 from .palette import Palette, match_gain, pick_rhythm
 from .instruments import Layer, glide_line, render_layers, render_note, role
+from .stems import _pack, _unpack
 from .timing import tighten
 
 PHRASE = 8
@@ -66,6 +68,9 @@ def _bar_db(x: np.ndarray, sr: int, bars: list[np.ndarray]) -> np.ndarray:
     return np.array([_db(x[:, int(b[0] * sr) : int(b[-1] * sr)]) for b in bars])
 
 
+_STEADY: dict[str, dict] = {}
+
+
 def warp_stems(stems: dict[str, np.ndarray], sr: int, a: Analysis, rate: float, semitones: float,
                say=lambda m: None) -> tuple[dict[str, np.ndarray], Analysis]:
     """Move every stem onto a constant-tempo grid at `rate` times the original speed."""
@@ -78,9 +83,15 @@ def warp_stems(stems: dict[str, np.ndarray], sr: int, a: Analysis, rate: float, 
     say(f"moving the whole song onto a steady {60 / period:.1f} BPM grid")
     src, dst = wp.time_map(beats, grid, length)
     grid, dst = grid - dst[0], dst - dst[0]  # the output starts at time 0
-    out = {k: wp.warp(v, sr, src, dst, semitones, k == "vocals", k == "vocals") for k, v in stems.items()}
     size = int(round(dst[-1] * sr))
-    out = {k: fit_length(v, size) for k, v in out.items()}
+    key = hashlib.sha1(f"{sr} {semitones}".encode() + src.tobytes() + dst.tobytes())
+    for k, v in stems.items():
+        key.update(k.encode() + np.ascontiguousarray(v).tobytes())
+    if key.hexdigest() not in _STEADY:
+        _STEADY.clear()  # one song at one speed: a changed setting is nearly always tried on the last remix
+        _STEADY[key.hexdigest()] = {k: _pack(fit_length(wp.warp(v, sr, src, dst, semitones, k == "vocals", k == "vocals"), size))
+                                    for k, v in stems.items()}
+    out = {k: _unpack(*v) for k, v in _STEADY[key.hexdigest()].items()}
     first = int(np.argmax(inside))
     steady = Analysis(bpm=60 / period, beats=grid[0] + np.arange(-first, len(grid) + 8) * period, downbeat=a.downbeat,
                       key_root=a.key_root, mode=a.mode, chords=list(a.chords), duration=size / sr, meter=a.meter, pair=a.pair)
@@ -1225,19 +1236,22 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
           semitones: float = 0.0, gains: dict[str, float] | None = None, intensity: float = 1.0, builds: bool = False,
           intro: int = 0, outro: int = 0, voice=None, overlay: bool = False,
           closeness: float = 0.75, timing: float = 0.85, fixed: frozenset = frozenset(), palette: Palette | None = None,
-          title: str = "", say=lambda m: None, notes: list[str] | None = None) -> tuple[np.ndarray, Analysis, list[Section]]:
+          title: str = "", words=None, say=lambda m: None, notes: list[str] | None = None) -> tuple[np.ndarray, Analysis, list[Section]]:
     """Returns (mix before mastering, analysis of the result, its sections). `voice` re-voices the vocal stem.
 
     overlay: no genre, just added parts - the original stays whole underneath.
     fixed: stems whose level the user set by hand; the arrangement leaves those alone.
     title: the song's name, if known. Choruses tend to sing it.
+    words: gives what is sung and when, in the time of `stems` (stems.words_of), if the chorus must be found.
     """
     notes = notes if notes is not None else []
     gains = {"vocals": 1.0, "drums": 1.0, "bass": 1.0, "other": 1.0, **(gains or {})}
     electronic = g.category in ("Electronic", "Hip-hop & R&B", "Latin & global") or g.builds
     k = min(1.0, intensity)
 
+    before = a.beats
     stems, a = warp_stems(stems, sr, a, rate, semitones, say)
+    after = a.beats[: len(before)]
     if beat_mult != 1.0:
         a = retime(a, 1.0, 0, beat_mult)
     if timing > 0 and not overlay and gains["vocals"] > 0 and any(role(l.sound) == "drums" for l in g.layers):
@@ -1248,7 +1262,6 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
             say("nudging the singer's words onto the beat")
             notes.append(f"vocal timing: words moved {1000 * moved:.0f} ms on average to sit on the beat")
     sections, first_sung, n_bars = plan_sections(stems, sr, a, electronic)
-    natural = stems["vocals"]  # words are easier to make out before the voice is changed
     if voice is not None and gains["vocals"] > 0:
         stems["vocals"] = fit_length(voice(stems["vocals"], a), stems["vocals"].shape[1])
     loud_bars = sum(x.end - x.start for x in sections if x.level == 3)
@@ -1258,8 +1271,8 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     if intro or outro or club:
         hooks = {}
         if club:
-            say("finding the chorus: listening for the words that come back")
-            hook = lyrics.hook(lyrics.listen(natural, sr, say), a.bars()[:n_bars], title)
+            when = lambda t: float(np.interp(t, before, after))  # noqa: E731 - from the song's time to the remix's
+            hook = lyrics.hook([(when(p), when(q), w) for p, q, w in (words() if words else [])], a.bars()[:n_bars], title)
             if len(found := find_choruses(stems, sr, a, n_bars, first_sung, sections, hook)) == 2:
                 sections = mark_choruses(sections, found)
             say("finding the tune for the drop in the singer's own melody")

@@ -333,6 +333,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
         stems = splitter.separate(y, sr, method=opts.separation, progress=say)
         say("reading the chords without the singing in the way")
         original = refine_with_stems(original, stems, sr)
+        sung = stems["vocals"]
         if opts.closeness > 0 and opts.stems.get("vocals", 1.0) > 0 and mode.stems.get("vocals", 1.0) > 0:
             dry = splitter.dry_vocal(stems["vocals"], sr, say)
             if dry is not None:
@@ -350,6 +351,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
 
     # ---- speed + pitch together (turntable style). Whole semitones so chords stay in tune.
     vs = int(round(opts.varispeed or mode.varispeed))
+    sped = 2 ** (vs / 12)
     current = original
     if vs:
         speed = 2 ** (vs / 12)
@@ -418,6 +420,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
             stems, sr, current, style, parts, rate=rate, beat_mult=beat_mult, semitones=semitones - off / 100, gains=gains,
             intensity=intensity if style is g else 1.0, builds=builds, intro=intro, outro=outro,
             voice=revoice if voice_opts else None, overlay=style is not g,
+            words=lambda: [(p / sped, q / sped, w) for p, q, w in splitter.words_of(sung, sr, say)],
             closeness=min(1.0, max(0.0, opts.closeness)), timing=min(1.0, max(0.0, opts.timing)), fixed=frozenset(by_hand), palette=colours,
             title=opts.title, say=say, notes=notes)
         if any(x.kind == "drop" for x in plan):

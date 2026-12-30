@@ -13,6 +13,7 @@ from typing import Callable
 
 import glob
 import hashlib
+import json
 import os
 from collections import OrderedDict
 
@@ -70,7 +71,32 @@ def separate(y: np.ndarray, sr: int, method: str = "auto", progress: Callable[[s
 
 def prepare(y: np.ndarray, sr: int, say=lambda m: None) -> None:
     """Do the slow part of a remix ahead of time: the stems and the dry vocal."""
-    dry_vocal(separate(y, sr, progress=say)["vocals"], sr, say)
+    vocals = separate(y, sr, progress=say)["vocals"]
+    dry_vocal(vocals, sr, say)
+    words_of(vocals, sr, say)
+
+
+def words_of(vocals: np.ndarray, sr: int, say=lambda m: None) -> list:
+    """What is sung and when (words.listen), written down once per song and kept beside its stems."""
+    from . import words
+
+    path = os.path.join(stems_dir(), f"{_file_key(vocals, sr)}.words.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            return [(float(a), float(b), str(w)) for a, b, w in json.load(f)]
+    except (OSError, ValueError, TypeError):
+        pass
+    say("finding the chorus: listening for the words that come back")
+    found = words.listen(vocals, sr, say)
+    if found:
+        try:
+            os.makedirs(stems_dir(), exist_ok=True)
+            with open(path + ".part", "w", encoding="utf-8") as f:
+                json.dump(found, f)
+            os.replace(path + ".part", path)
+        except OSError:
+            pass
+    return found
 
 
 def _pack(v: np.ndarray) -> tuple[np.ndarray, float]:

@@ -101,9 +101,12 @@
   .tweaks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
   .tweaks .btn { padding: 3px 10px; font-size: 12.5px; }
   .btn:disabled { opacity: .5; cursor: default; }
+  #more { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  #more[hidden] { display: none; }
+  #moreBtn { margin-top: 12px; }
   .mini { font-size: 12.5px; color: var(--muted); }
   details > summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 10px; }
-  @media (max-width: 800px) { main { grid-template-columns: 1fr; } .part { grid-template-columns: 22px 100px 1fr 26px; } .part .notes, .part .oct, .part .vol, .part .pan { display: none; } .two { grid-template-columns: 1fr; } }
+  @media (max-width: 800px) { main, #more { grid-template-columns: 1fr; } .part { grid-template-columns: 22px 100px 1fr 26px; } .part .notes, .part .oct, .part .vol, .part .pan { display: none; } .two { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -173,14 +176,31 @@
     <input type="text" id="style" data-k="style" placeholder='e.g. "sea shanty", "K-pop", "spaghetti western", "80s arena rock"'>
   </section>
 
-  <section>
+  <section class="wide">
     <h2>3. Remix type</h2>
     <div class="chips small" id="modes"></div>
     <div class="desc" id="modeDesc"></div>
   </section>
 
+  <section class="wide">
+    <button class="go" id="go" disabled>Load a song to start</button>
+    <div id="work" hidden>
+      <div class="bar"><i></i></div>
+      <div class="status"><span class="grow" id="workText"></span><button class="btn" id="cancel" type="button">Cancel</button></div>
+    </div>
+    <div class="err" id="problem"></div>
+    <details id="logBox" hidden><summary>What it is doing</summary><div class="log" id="log"></div></details>
+    <button class="btn" id="moreBtn" type="button" aria-expanded="false" aria-controls="more">Fine-tune: voice, tempo, instruments, effects, mix…</button>
+    <span class="mini" id="moreNote"></span>
+  </section>
+
+  <section class="wide" id="resultsBox" hidden>
+    <h2>Your remixes</h2>
+    <div class="results" id="results"></div>
+  </section>
+  <div id="more" hidden>
   <section>
-    <h2>4. Tempo &amp; key</h2>
+    <h2>Tempo &amp; key</h2>
     <label class="row"><span>Speed</span><input type="range" data-k="tempo" data-optional min="0.5" max="1.6" step="0.01" value="1"><output data-fmt="pct" data-auto="auto"></output></label>
     <label class="row"><span>Target BPM</span><input type="number" data-k="bpm" min="40" max="220" placeholder="auto"><span></span></label>
     <label class="row"><span>Key shift</span><input type="range" data-k="pitch" min="-12" max="12" step="1" value="0"><output data-fmt="st"></output></label>
@@ -189,7 +209,7 @@
   </section>
 
   <section>
-    <h2>5. Voice</h2>
+    <h2>Voice</h2>
     <div class="chips small" id="voices"></div>
     <label class="row" title="Removes the echo baked into the recording, so the singer is right in front of you"><span>Closeness</span><input type="range" data-k="closeness" min="0" max="1" step="0.05" value="0.75"><output data-fmt="pct"></output></label>
     <label class="row" title="Pulls the singer's words onto the new beat. 0 leaves them exactly as sung"><span>Timing</span><input type="range" data-k="timing" min="0" max="1" step="0.05" value="0.85"><output data-fmt="pct"></output></label>
@@ -208,7 +228,7 @@
   </section>
 
   <section>
-    <h2>6. The song's own parts</h2>
+    <h2>The song's own parts</h2>
     <label class="row"><span>Vocals</span><input type="range" data-k="stems.vocals" data-optional min="0" max="1.5" step="0.05" value="1"><output data-fmt="pct" data-auto="auto"></output></label>
     <label class="row"><span>Drums</span><input type="range" data-k="stems.drums" data-optional min="0" max="1.5" step="0.05" value="1"><output data-fmt="pct" data-auto="auto"></output></label>
     <label class="row"><span>Bass</span><input type="range" data-k="stems.bass" data-optional min="0" max="1.5" step="0.05" value="1"><output data-fmt="pct" data-auto="auto"></output></label>
@@ -224,7 +244,7 @@
   </section>
 
   <section class="wide">
-    <h2>7. Instrument parts</h2>
+    <h2>Instrument parts</h2>
     <div class="toolbar">
       <select id="addSound"><option value="">+ Add an instrument…</option></select>
       <button class="btn" id="reloadParts" type="button">Reset to genre's parts</button>
@@ -236,12 +256,12 @@
   </section>
 
   <section class="wide">
-    <h2>8. Effects</h2>
+    <h2>Effects</h2>
     <div class="fxgrid" id="effects"></div>
   </section>
 
   <section>
-    <h2>9. Mix</h2>
+    <h2>Mix</h2>
     <label class="row"><span>Low</span><input type="range" data-k="eq.0" min="-12" max="12" step="0.5" value="0"><output data-fmt="db"></output></label>
     <label class="row"><span>Mid</span><input type="range" data-k="eq.1" min="-12" max="12" step="0.5" value="0"><output data-fmt="db"></output></label>
     <label class="row"><span>High</span><input type="range" data-k="eq.2" min="-12" max="12" step="0.5" value="0"><output data-fmt="db"></output></label>
@@ -252,7 +272,7 @@
   </section>
 
   <section>
-    <h2>10. Arrangement &amp; output</h2>
+    <h2>Arrangement &amp; output</h2>
     <label class="row"><span>DJ intro</span><input type="range" data-k="intro_bars" min="0" max="32" step="4" value="0"><output data-fmt="bars"></output></label>
     <label class="row"><span>DJ outro</span><input type="range" data-k="outro_bars" min="0" max="32" step="4" value="0"><output data-fmt="bars"></output></label>
     <label class="row"><span>Stutter every</span><input type="range" data-k="stutter" min="0" max="16" step="1" value="0"><output data-fmt="bars"></output></label>
@@ -275,21 +295,7 @@
       <div class="hint">AI writes new music in the style, following the song's melody. Takes a few minutes.</div>
     </details>
   </section>
-
-  <section class="wide">
-    <button class="go" id="go" disabled>Load a song to start</button>
-    <div id="work" hidden>
-      <div class="bar"><i></i></div>
-      <div class="status"><span class="grow" id="workText"></span><button class="btn" id="cancel" type="button">Cancel</button></div>
-    </div>
-    <div class="err" id="problem"></div>
-    <details id="logBox" hidden><summary>What it is doing</summary><div class="log" id="log"></div></details>
-  </section>
-
-  <section class="wide" id="resultsBox" hidden>
-    <h2>Your remixes</h2>
-    <div class="results" id="results"></div>
-  </section>
+  </div>
 </main>
 
 <script>
@@ -398,6 +404,7 @@ async function loadOptions() {
     $("effects").append(box);
   }
   selectMode("none"); selectVoice("natural");
+  state.normal = new Map(tucked().map((el) => [el, JSON.stringify(setting(el))]));
   // Kept by the app, not the page: its address changes every time the desktop app opens.
   const kept = await (await fetch("/api/presets")).json();
   state.presets = kept.presets || {}; refreshPresets();
@@ -571,8 +578,22 @@ $("planBtn").addEventListener("click", async () => {
 $("planText").addEventListener("keydown", (e) => { if (e.key === "Enter" && !planning) $("planBtn").click(); });
 
 // ------------------------------------------------------------ loading songs
+const setting = (el) => (el.type === "checkbox" ? el.checked : readControl(el));
+const tucked = () => [...controls()].filter((el) => $("more").contains(el));
+function changedSettings() {  // anything set out of sight must still be seen before pressing Transform
+  const out = [];
+  if (state.voice !== "natural") out.push("voice");
+  for (const el of tucked()) if (state.normal && JSON.stringify(setting(el)) !== state.normal.get(el)) {
+    const row = el.closest("label"); out.push(((row && (row.querySelector("span") || row).textContent) || el.dataset.k).trim().toLowerCase());
+  }
+  if (state.partsEdited || state.parts.some((x) => x.src === "added")) out.push("instrument parts");
+  if (state.fx.size) out.push("effects");
+  if (state.mashup) out.push("second song");
+  return out;
+}
 function updateGo() {
-  const go = $("go");
+  const go = $("go"), odd = changedSettings();
+  $("moreNote").textContent = odd.length ? ` Changed: ${odd.slice(0, 6).join(", ")}${odd.length > 6 ? ` and ${odd.length - 6} more` : ""}` : "";
   if (!state.song) { go.disabled = true; go.textContent = "Load a song to start"; return; }
   go.disabled = false;
   go.textContent = `Transform → ${describe(collectParams())}`;
@@ -644,7 +665,8 @@ async function setMashup(request, name) {
 $("mashClear").addEventListener("click", () => { state.mashup = null; $("mashName").textContent = "none"; $("mashClear").hidden = true; });
 
 // ------------------------------------------------------------ run
-document.addEventListener("input", () => state.song && updateGo());
+document.addEventListener("input", updateGo);
+document.addEventListener("change", updateGo);
 $("go").addEventListener("click", () => {
   const body = { id: state.song, ...collectParams() };
   start(body, describe(body));
@@ -665,6 +687,11 @@ async function start(body, label) {
   state.job = null; $("work").hidden = true; busy(false); updateGo();
 }
 const busy = (on) => document.querySelectorAll(".tweaks .btn[data-tweak]").forEach((b) => { b.disabled = on || b.dataset.off === "1"; });
+$("moreBtn").addEventListener("click", () => {
+  const open = $("more").hidden; $("more").hidden = !open; $("moreBtn").setAttribute("aria-expanded", open);
+  $("moreBtn").textContent = open ? "Hide fine-tuning" : "Fine-tune: voice, tempo, instruments, effects, mix…";
+  if (open) $("more").scrollIntoView({ behavior: "smooth", block: "start" });
+});
 $("cancel").addEventListener("click", () => {
   $("cancel").disabled = true; $("workText").textContent = "Stopping…";
   if (state.job) fetch(`/api/jobs/${state.job}/cancel`, { method: "POST" });

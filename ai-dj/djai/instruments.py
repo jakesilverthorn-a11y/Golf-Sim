@@ -91,7 +91,7 @@ def clubkick(sr, freqs, dur):
     """Festival kick: a hard knock on top, a fast pitch drop, and a short solid body that leaves room for the bass."""
     n = int(0.34 * sr)
     t = np.arange(n) / sr
-    f = 50 + 38 * np.exp(-t * 11) + 150 * np.exp(-t * 42) + 900 * np.exp(-t * 260)  # half its weight above 60 Hz: punch
+    f = 49 + 32 * np.exp(-t * 11) + 150 * np.exp(-t * 42) + 900 * np.exp(-t * 260)  # half its weight above 60 Hz: punch
     body = np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t * 7.0) * np.clip((0.33 - t) / 0.08, 0, 1)
     click = _filt(_noise(n, 12), sr, "bandpass", (2500, 9000)) * np.exp(-t * 190) * 0.45
     return (np.tanh(2.0 * body) * 0.95 + click).astype(np.float32)
