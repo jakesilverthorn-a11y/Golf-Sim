@@ -143,3 +143,127 @@ def test_failures_are_explained_in_plain_sentences():
     assert explain(e.value) == "'soon' is not a time. Write when the chorus starts like 1:05."
     assert "memory" in explain(MemoryError()) and "disk is full" in explain(OSError(errno.ENOSPC, "x"))
     assert "KeyError" in explain(KeyError("tempo"))  # the rest still says what it was, for whoever reads the log
+
+
+def test_cancel_works_while_waiting_for_the_song_to_be_prepared(cfg, song, monkeypatch):
+    from djai import models, stems
+
+    busy = []
+
+    def slow(y, sr, say=lambda m: None):
+        busy.append(1)
+        time.sleep(3)
+
+    monkeypatch.setattr(models, "runtime_available", lambda: True)
+    monkeypatch.setattr(stems, "prepare", slow)
+    c = create_app(str(cfg / "work")).test_client()
+    sid = _load(c, song, cfg)
+    while not busy:
+        time.sleep(0.01)
+    job = c.post("/api/transform", json={"id": sid, "genre": "edm"}).get_json()["job"]
+    c.post(f"/api/jobs/{job}/cancel")
+    t = time.time()
+    assert _wait(c, job)["status"] == "cancelled" and time.time() - t < 1.5
+
+
+def test_a_second_song_does_not_stop_the_first_from_being_prepared(cfg, song, monkeypatch):
+    from djai import models, stems
+
+    done = []
+
+    def prepare(y, sr, say=lambda m: None):
+        for _ in range(20):
+            say("isolating the vocals: 10%")
+            time.sleep(0.05)
+        done.append("first")
+
+    monkeypatch.setattr(models, "runtime_available", lambda: True)
+    monkeypatch.setattr(stems, "prepare", prepare)
+    monkeypatch.setattr(stems, "separate", lambda *a, **k: done.append("second"))
+    monkeypatch.setattr(pipeline, "transform", lambda *a, **k: 1 / 0)
+    c = create_app(str(cfg / "work")).test_client()
+    save(str(cfg / "s.wav"), song[:, : SR * 8], SR)
+    up = lambda **k: c.post("/api/upload", data={"file": (io.BytesIO((cfg / "s.wav").read_bytes()), "S.wav"), **k}, content_type="multipart/form-data").get_json()  # noqa: E731
+    a, b = up(), up(second="1")
+    job = c.post("/api/transform", json={"id": a["id"], "genre": "edm", "mashup_id": b["id"]}).get_json()["job"]
+    assert _wait(c, a["preparing"])["status"] == "done" and _wait(c, b["preparing"])["status"] == "done" and set(done) == {"first", "second"}
+    _wait(c, job)
+
+
+def test_cancel_while_saving_leaves_nothing_behind(cfg, song, monkeypatch):
+    import os
+
+    from djai import audio
+
+    real, begun = audio.save, []
+
+    def slow_save(*a, **k):
+        real(*a, **k)
+        begun.append(1)
+        time.sleep(0.6)
+
+    c = create_app(str(cfg / "work")).test_client()
+    sid = _load(c, song, cfg)
+    monkeypatch.setattr(audio, "save", slow_save)
+    job = c.post("/api/transform", json={"id": sid, "tempo": 1.1}).get_json()["job"]
+    while not begun:
+        time.sleep(0.01)
+    c.post(f"/api/jobs/{job}/cancel")
+    assert _wait(c, job)["status"] == "cancelled" and os.listdir(library.folder()) == []
+
+
+def test_changing_one_thing_keeps_the_designed_style_and_names_the_second_song(cfg, song, monkeypatch):
+    from djai import genres, stylist
+
+    asked, seen = [], []
+    monkeypatch.setattr(stylist, "design_genre", lambda text: asked.append(text) or genres.get("country"))
+    real = pipeline.transform
+
+    def fake(y, sr=SR, opts=None, progress=None, **k):
+        seen.append(opts)
+        return real(y, SR, pipeline.TransformOptions(tempo=1.1))
+
+    monkeypatch.setattr(pipeline, "transform", fake)
+    c = create_app(str(cfg / "work")).test_client()
+    sid = _load(c, song, cfg)
+    _wait(c, c.post("/api/transform", json={"id": sid, "style": "sea shanty", "mashup_id": sid}).get_json()["job"])
+    kept = library.remixes()[0]["params"]
+    assert kept["mashup_name"] == "My Song.wav" and "mashup_id" not in kept
+    assert _wait(c, c.post("/api/transform", json={**kept, "id": sid, "bpm": 100}).get_json()["job"])["status"] == "done"
+    assert asked == ["sea shanty"] and seen[1].genre == seen[0].genre and seen[1].mashup is None
+    assert "mashup_name" not in library.remixes()[0]["params"]
+    _wait(c, c.post("/api/transform", json={**kept, "id": sid, "style": "polka"}).get_json()["job"])
+    assert asked == ["sea shanty", "polka"]
+
+
+def test_a_remix_in_use_stays_whole_and_broken_off_saves_are_swept(cfg, monkeypatch):
+    import os
+
+    def make(i):
+        open(os.path.join(library.folder(), f"{i}.mp3"), "wb").close()
+        library.add({"id": i, "file": f"{i}.mp3"})
+
+    make("aaaaaa1")
+    real = os.remove
+
+    def locked(p):
+        if p.endswith(".mp3"):
+            raise PermissionError(p)
+        real(p)
+
+    monkeypatch.setattr(os, "remove", locked)
+    assert not library.remove("aaaaaa1") and [r["id"] for r in library.remixes()] == ["aaaaaa1"]
+    monkeypatch.setattr(os, "remove", real)
+    old, new = (os.path.join(library.folder(), n) for n in ("bbbbbb1.mp3", "bbbbbb2.mp3"))
+    for p in (old, new):
+        open(p, "wb").close()
+    os.utime(old, (1, 1))
+    make("aaaaaa2")
+    assert not os.path.exists(old) and os.path.exists(new) and len(library.remixes()) == 2
+
+
+def test_only_a_whole_song_split_the_usual_way_waits_for_its_preparation():
+    from djai.web import _whole_song
+
+    assert _whole_song({"genre": "edm"}) and _whole_song({"start": 0, "end": None})
+    assert not _whole_song({"end": 30}) and not _whole_song({"separation": "fast"}) and not _whole_song({"separation": "demucs"})

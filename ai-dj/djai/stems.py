@@ -47,7 +47,7 @@ def separate(y: np.ndarray, sr: int, method: str = "auto", progress: Callable[[s
         say("using the stems already separated for this song")
         _CACHE.move_to_end(key)
         return {k: _unpack(*v) for k, v in _CACHE[key].items()}
-    if method != "fast" and (saved := _recall(_file_key(y, sr), STEMS, y.shape[1])):
+    if method not in ("fast", "demucs") and (saved := _recall(_file_key(y, sr), STEMS, y.shape[1])):
         say("using the stems saved from the last time you used this song")
         return _remember(key, saved)
     out, cacheable = None, True

@@ -224,3 +224,15 @@ def test_producer_turns_words_into_settings():
     opts = params_to_options(p)
     assert opts.genre.name == "country" and opts.mode == "slowed_reverb" and opts.voice.preset == "deeper"
     assert [l.sound for l in opts.add] == ["fiddle", "banjo"] and opts.effects == ["reverb=0.4"]
+
+
+def test_a_reversed_remix_is_labelled_back_to_front(song):
+    fwd, back = (transform(song, SR, TransformOptions(genre="house", reverse=r, fade_out=0)) for r in (False, True))
+    n = back.audio.shape[1] / SR
+    assert [s["name"] for s in back.sections] == [s["name"] for s in fwd.sections][::-1]
+    assert abs(back.sections[-1]["end"] + fwd.sections[0]["start"] - n) < 0.1 and all(s["end"] > s["start"] for s in back.sections)
+
+
+def test_an_instrumental_has_no_singer_even_after_voice_louder(song):
+    r = transform(song, SR, TransformOptions(mode="instrumental", stems={"vocals": 1.25}, separation="fast"))
+    assert r.vocals == 0 and r.summary()["vocals"] == 0

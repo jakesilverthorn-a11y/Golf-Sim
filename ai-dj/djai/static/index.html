@@ -408,7 +408,11 @@ async function loadOptions() {
   selectMode("none"); selectVoice("natural");
   state.normal = new Map(tucked().map((el) => [el, JSON.stringify(setting(el))]));
   // Kept by the app, not the page: its address changes every time the desktop app opens.
-  const kept = await (await fetch("/api/presets")).json();
+  let kept = await (await fetch("/api/presets")).json();
+  if (!Object.keys(kept.presets).length && !Object.keys(kept.last).length) try {  // earlier versions kept them in the page
+    const was = { presets: JSON.parse(localStorage.getItem("djai:presets") || "{}"), last: JSON.parse(localStorage.getItem("djai:last") || "{}") };
+    if (Object.keys(was.presets).length || Object.keys(was.last).length) kept = await (await fetch("/api/presets", json(was))).json();
+  } catch (e) { console.warn(e); }
   state.presets = kept.presets || {}; refreshPresets();
   if (kept.last && Object.keys(kept.last).length) try { await applyParams(kept.last, false); } catch (e) { console.warn(e); }
   const old = await (await fetch("/api/remixes")).json();
@@ -658,11 +662,11 @@ async function watchPrep(job) {  // the app takes the song apart as soon as it i
 $("mashBtn").addEventListener("click", async () => {
   if (!state.desktop) return $("mashFile").click();
   const path = await (await desktopApi()).choose_song();
-  if (path) setMashup(fetch("/api/open_path", json({ path })), path.split(/[\\/]/).pop());
+  if (path) setMashup(fetch("/api/open_path", json({ path, second: true })), path.split(/[\\/]/).pop());
 });
 $("mashFile").addEventListener("change", () => {
   const f = $("mashFile").files[0]; if (!f) return;
-  const fd = new FormData(); fd.append("file", f); setMashup(fetch("/api/upload", { method: "POST", body: fd }), f.name);
+  const fd = new FormData(); fd.append("file", f); fd.append("second", "1"); setMashup(fetch("/api/upload", { method: "POST", body: fd }), f.name);
 });
 async function setMashup(request, name) {
   $("mashName").textContent = `analysing ${name}…`;
@@ -682,7 +686,7 @@ $("go").addEventListener("click", () => {
 });
 async function start(body, label) {
   if (state.job) return;
-  const { id, mashup_id, chorus, ...last } = body;
+  const { id, mashup_id, mashup_name, design, chorus, ...last } = body;
   fetch("/api/presets", json({ last }));
   $("problem").textContent = ""; $("go").disabled = true; busy(true); $("work").hidden = false; $("logBox").hidden = false;
   $("work").querySelector("i").style.width = "0"; $("workText").textContent = "Starting…"; $("cancel").disabled = false;
@@ -748,8 +752,8 @@ const SPEEDED = (s) => s.result.bpm;
 const TWEAKS = [
   ["More bass", (p) => { p.eq = p.eq || [0, 0, 0]; nudge(p, "eq.0", 2, -12, 12); }],
   ["Less bass", (p) => { p.eq = p.eq || [0, 0, 0]; nudge(p, "eq.0", -2, -12, 12); }],
-  ["Voice louder", (p) => { p.voice = p.voice || {}; nudge(p, "stems.vocals", 0.25, 0, 1.5, 1); }],
-  ["Voice softer", (p) => { p.voice = p.voice || {}; nudge(p, "stems.vocals", -0.2, 0, 1.5, 1); }],
+  ["Voice louder", (p, s) => { p.voice = p.voice || {}; nudge(p, "stems.vocals", 0.25, 0, 1.5, s.vocals ?? 1); }],
+  ["Voice softer", (p, s) => { p.voice = p.voice || {}; nudge(p, "stems.vocals", -0.2, 0, 1.5, s.vocals ?? 1); }],
   ["Faster", (p, s) => { delete p.tempo; p.bpm = Math.round(SPEEDED(s) * 1.03); }],
   ["Slower", (p, s) => { delete p.tempo; p.bpm = Math.round(SPEEDED(s) * 0.97); }],
   ["Higher key", (p) => nudge(p, "pitch", 1, -12, 12)],
@@ -768,7 +772,9 @@ function addResult(r, fresh) {
   add(actions, "Delete", async (b) => {
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Really delete?"; setTimeout(() => { b.dataset.sure = ""; b.textContent = "Delete"; }, 3000); return; }
     audio.pause(); audio.removeAttribute("src"); audio.load();
-    await fetch(`/api/remixes/${r.id}`, { method: "DELETE" }); el.remove(); $("resultsBox").hidden = !$("results").children.length;
+    const gone = await (await fetch(`/api/remixes/${r.id}`, { method: "DELETE" })).json();
+    if (!gone.ok) { b.dataset.sure = ""; b.textContent = "Still in use, try again"; return; }
+    el.remove(); $("resultsBox").hidden = !$("results").children.length;
   });
   if (state.desktop) add(actions, "Save…", async () => {
     const api = await desktopApi(), path = await api.save_result(r.file, fileName); if (!path) return;
@@ -792,10 +798,13 @@ function addResult(r, fresh) {
   if (drop) add(tw, "▶ Play the drop", () => from(Math.max(0, drop.start - 8)), "btn primary");
   const hint = document.createElement("span"); hint.className = "mini"; hint.textContent = "Change one thing:"; tw.append(hint);
   for (const [name, change] of TWEAKS) {
+    if (s.vocals === 0 && name.startsWith("Voice")) continue;  // nobody sings in this one
     const b = add(tw, name, () => {
       if (!state.song || state.songName !== r.song) { $("problem").textContent = `Load "${r.song}" again first, then press "${name}".`; $("problem").scrollIntoView({ block: "center" }); return; }
+      const second = r.params.mashup_name;
+      if (second && (!state.mashup || state.mashupName !== second)) { $("problem").textContent = `This was a mash-up. Load "${second}" again as the second song first, then press "${name}".`; $("problem").scrollIntoView({ block: "center" }); return; }
       const p = JSON.parse(JSON.stringify(r.params)); p.chorus = p.chorus || ""; change(p, s); applyParams(p);
-      start({ ...p, id: state.song }, `${r.label.replace(/,? (more|less) .*| \(.*\)$/i, "")}, ${name.toLowerCase()}`);
+      start({ ...p, id: state.song, ...(second ? { mashup_id: state.mashup } : {}) }, `${r.label.replace(/,? (more|less) .*| \(.*\)$/i, "")}, ${name.toLowerCase()}`);
     });
     b.dataset.tweak = "1"; b.disabled = !!state.job;
   }

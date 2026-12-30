@@ -388,10 +388,10 @@ def club_master(y: np.ndarray, sr: int, drops: list[tuple[int, int]], drop_db: f
 
     drops: (first, last) samples of every drop; drop_db: how loud they end up (mono level). ceiling: MP3s come out
     a little higher than what went in, so 1 dB is left free. most: never push harder than this many dB
-    beyond the level asked for; better a little quieter than flat.
+    beyond the level asked for; better a little quieter than flat. strength: how far to lean the tone (match_tone); 0 = done already.
     """
-    part = np.concatenate([y[:, i:j] for i, j in drops], axis=1)
-    y, _ = match_tone(y, sr, part, strength)
+    if strength > 0:
+        y, _ = match_tone(y, sr, np.concatenate([y[:, i:j] for i, j in drops], axis=1), strength)
     level = lambda x: 10 * np.log10(np.mean(np.concatenate([x[:, i:j] for i, j in drops], axis=1).mean(axis=0) ** 2) + 1e-12)  # noqa: E731
     before = np.ones(y.shape[1], dtype=np.float32)  # 1 outside the drops, 0 inside, with a quick fade between
     for i, j in drops:

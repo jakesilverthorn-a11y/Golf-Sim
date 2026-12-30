@@ -39,6 +39,7 @@ djai transform song.mp3 -g avicii -o out.mp3
 - Each club style's lead and chords are in `remix.DROPS`; without that they all sounded like one festival track.
 - A singer in the middle must stay there: measure sides against middle before and after any stretch or pitch step
   (-26 dB in, -26 dB out). Rubber Band through ffmpeg needs `channels=together`; without it the voice went to -0.2.
+- The club tone (`match_tone`) comes before the user's effects and EQ. After them it cancels "More bass".
 - `_render_voice` and `match_gain` are cached: clear them when comparing two versions of an instrument in one process.
 - Chorus finding: write down the true starts from the lyrics *before* running it, on songs never used for tuning, and
   use at least seven. Four songs once said 7 of 8 where seven said 9 of 14, worse than what was there.

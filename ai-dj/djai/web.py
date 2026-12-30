@@ -44,7 +44,8 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
             abort(404, "song not found; load it again")
         return songs[song_id]
 
-    def _register(path: str, name: str) -> dict:
+    def _register(path: str, name: str, second: bool = False) -> dict:
+        """second: it is for a mash-up with the song that is already there."""
         from .audio import SR, load
         from .pipeline import analyse_once
 
@@ -61,7 +62,7 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
         info = analyse_once(y, SR).summary()
         info["name"] = name
         song_id = uuid.uuid4().hex[:12]
-        song = songs[song_id] = {"path": path, "name": name, "analysis": info, "ready": False}
+        song = songs[song_id] = {"path": path, "name": name, "analysis": info, "ready": False, "second": second}
         return {"id": song_id, "url": f"/song/{song_id}", "analysis": info, "preparing": _prepare(song)}
 
     @app.get("/")
@@ -141,16 +142,17 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
             abort(400, f"{ext or 'This'} is not a kind of music file the app knows. Use MP3, WAV, FLAC, M4A, AAC, OGG, OPUS, AIFF or WMA.")
         path = os.path.join(work, uuid.uuid4().hex[:12] + ext)
         f.save(path)
-        return jsonify(_register(path, os.path.basename(f.filename)))
+        return jsonify(_register(path, os.path.basename(f.filename), bool(request.form.get("second"))))
 
     @app.post("/api/open_path")
     def open_path():
         if not desktop:
             abort(403)
-        path = str((request.get_json(force=True) or {}).get("path", ""))
+        asked = request.get_json(force=True) or {}
+        path = str(asked.get("path", ""))
         if os.path.splitext(path)[1].lower() not in ALLOWED or not os.path.isfile(path):
             abort(400, "That file is not there any more, or is not a music file.")
-        return jsonify(_register(path, os.path.basename(path)))
+        return jsonify(_register(path, os.path.basename(path), bool(asked.get("second"))))
 
     @app.get("/song/<song_id>")
     def song_audio(song_id: str):
@@ -182,7 +184,12 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
             if waited:
                 with lock:
                     job["log"].append("waiting for the work before this to finish")
-            with rendering:
+            while not rendering.acquire(timeout=0.2):
+                if track["cancel"]:
+                    with lock:
+                        job.update(status="cancelled")
+                    return
+            try:
                 try:
                     if waited and stages is not None:
                         with lock:
@@ -190,7 +197,8 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
                     track["tracker"] = Tracker(seconds, stages() if callable(stages) else stages)
                     say("starting")
                     work_on(job, say)
-                    say("done")  # a last chance to notice Cancel
+                    track["cancel"] = False  # too late for that now
+                    say("done")
                     track["tracker"].finish()
                     with lock:
                         job.update(status="done", progress=1.0, left=0)
@@ -206,6 +214,8 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
                     log.exception("the work on %s failed", job["song"])
                     with lock:
                         job.update(status="error", error=explain(e))
+            finally:
+                rendering.release()
 
         threading.Thread(target=run, daemon=True).start()
         return job_id
@@ -223,13 +233,16 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
 
         def work_on(job, say):
             from .audio import SR, load
-            from .stems import prepare
+            from .stems import prepare, separate
 
-            prepare(load(song["path"]), SR, say)
+            if song["second"]:  # only its parts are used
+                separate(load(song["path"]), SR, progress=say)
+            else:
+                prepare(load(song["path"]), SR, say)
             song["ready"] = True
 
-        for other in songs.values():  # only the newest song is worth the wait
-            if other is not song:
+        for other in songs.values():  # only the newest song is worth the wait, and the newest to mix with it
+            if other is not song and other["second"] == song["second"]:
                 _cancel(other.get("preparing"))
         song["preparing"] = _start(song, work_on, PREPARE)
         return song["preparing"]
@@ -240,14 +253,18 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
             from .pipeline import transform
 
             genre = None
-            if params.get("style"):
+            design = params.get("design") or {}
+            if params.get("style") and design.get("style") == params["style"]:  # one thing changed, not the style
+                genre = genre_lib.Genre.from_dict(design["genre"])
+            elif params.get("style"):
                 from .stylist import design_genre
 
                 say(f"asking Claude to design '{params['style']}'")
                 genre = design_genre(params["style"])
                 say(f"designed '{genre.name}': {genre.description}")
                 job["genre"] = genre.to_dict()
-            mashup_path = songs.get(str(params.get("mashup_id") or ""), {}).get("path")
+            second = songs.get(str(params.get("mashup_id") or ""), {})
+            mashup_path = second.get("path")
             opts = params_to_options(params, genre, load(mashup_path) if mashup_path else None)
             opts.title = song["name"]
             result = transform(load(song["path"]), opts=opts, progress=say)
@@ -255,8 +272,19 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
             ext = params.get("format") if params.get("format") in ("mp3", "wav", "flac") else "mp3"
             remix_id = uuid.uuid4().hex[:12]
             name, summary = f"{remix_id}.{ext}", result.summary()
-            save(os.path.join(library.folder(), name), result.audio, result.sr)
-            kept = {k: v for k, v in params.items() if k not in ("id", "mashup_id", "label")}
+            path = os.path.join(library.folder(), name)
+            try:
+                save(path, result.audio, result.sr)
+                say("keeping it")  # the last chance to notice Cancel
+            except BaseException:
+                if os.path.exists(path):
+                    os.remove(path)
+                raise
+            kept = {k: v for k, v in params.items() if k not in ("id", "mashup_id", "mashup_name", "label", "design")}
+            if second:
+                kept["mashup_name"] = second["name"]
+            if params.get("style") and genre:
+                kept["design"] = {"style": params["style"], "genre": genre.to_dict()}
             library.add({"id": remix_id, "file": name, "song": os.path.splitext(song["name"])[0], "label": str(params.get("label") or "remix")[:120],
                          "params": kept, "summary": summary})
             with lock:
@@ -267,13 +295,14 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
     def start_transform():
         params = request.get_json(force=True) or {}
         song = _song(str(params.get("id", "")))
-        if not _needs_stems(params):  # nothing to wait for
+        needs, ready = _needs_stems(params), _whole_song(params)
+        if not needs or not ready:  # nothing to wait for
             _cancel(song.get("preparing"))
-        for other in songs.values():
-            if other is not song:
+        second = str(params.get("mashup_id") or "") if ready and params.get("mashup_part") != "full" else ""
+        for i, other in songs.items():
+            if other is not song and i != second:
                 _cancel(other.get("preparing"))
-        needs = _needs_stems(params)
-        stages = lambda: [k for k in STAGES if (needs or k in ("analyse", "grid", "master")) and not (song.get("ready") and k in SPLIT)]  # noqa: E731
+        stages = lambda: [k for k in STAGES if (needs or k in ("analyse", "grid", "master")) and not (ready and song.get("ready") and k in SPLIT)]  # noqa: E731
         return jsonify({"job": _start(song, _remix(song, params), stages)})
 
     @app.get("/api/jobs/<job_id>")
@@ -330,6 +359,11 @@ def _needs_stems(p: dict) -> bool:
     return bool(p.get("genre") or p.get("style") or p.get("add") or p.get("layers") or p.get("drums_from") or p.get("instruments_from")
                 or voice or levels or p.get("no_drums") or p.get("intro_bars") or p.get("outro_bars")
                 or (mode and (mode.stems or mode.intro_bars or mode.outro_bars)))
+
+
+def _whole_song(p: dict) -> bool:
+    """Whether what was prepared when the song was loaded is of any use: the whole song, split the usual way."""
+    return not p.get("start") and not p.get("end") and (p.get("separation") or "auto") in ("auto", "neural")
 
 
 def _genre_json(g: genre_lib.Genre, full: bool = False) -> dict:

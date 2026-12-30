@@ -202,6 +202,7 @@ class TransformResult:
     notes: list[str]
     sections: list[dict] = field(default_factory=list)  # {"name", "start", "end"} in seconds
     choruses: list[float] = field(default_factory=list)  # where the drops' choruses start in the original song
+    vocals: float = 1.0  # how loud the singer was kept, before the voice's own level; 0 = left out
 
     def _peaks(self, count: int = 600) -> list[float]:
         mono = np.abs(self.audio).max(axis=0)
@@ -216,6 +217,7 @@ class TransformResult:
             "notes": self.notes,
             "sections": self.sections,
             "choruses": [round(t, 1) for t in self.choruses],
+            "vocals": round(self.vocals, 3),
             "peaks": self._peaks(),
         }
 
@@ -391,9 +393,10 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
         gains["vocals"] = 1 + min(1.0, intensity) * (g.original_vocals - 1)
     if opts.remove_drums:
         gains["drums"] = 0.0
-    for name, v in mode.stems.items():
-        gains[name] *= v
     gains.update({k: float(v) for k, v in opts.stems.items() if k in gains})
+    for name, v in mode.stems.items():  # last: an instrumental has no singer, however loud she was set before
+        gains[name] *= v
+    kept_vocals = gains["vocals"]
     voice_opts = opts.voice if opts.voice and opts.voice.active else None
     if opts.voice and opts.voice.level != 1.0:
         gains["vocals"] *= opts.voice.level
@@ -474,6 +477,13 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
         if g.width != 1.0:
             mix = fx.stereo_width(mix, 1 + (g.width - 1) * k)
 
+    # finished the way dance records are, judged on the drops
+    club = club and not (opts.reverse or mode.reverse)
+    if club:  # their tone comes before the user's own effects and EQ, or it would undo them
+        bars, easy = final.bars(), g.form == "tropical"
+        spans = [(int(bars[x.start][0] * sr), int(bars[x.end - 1][-1] * sr)) for x in drops]
+        mix, _ = fx.match_tone(mix, sr, np.concatenate([mix[:, i:j] for i, j in spans], axis=1), 0.4 if easy else 0.75)
+
     for name, amount in effects:
         if amount <= 0:
             continue
@@ -511,13 +521,16 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
 
     say("mastering")
     mix = fx.fade(mix, sr, fade_in=opts.fade_in, fade_out=opts.fade_out)
-    if club and not (opts.reverse or mode.reverse):  # finished the way dance records are, judged on the drops
-        bars, easy = final.bars(), g.form == "tropical"
-        out = fx.club_master(mix, sr, [(int(bars[x.start][0] * sr), int(bars[x.end - 1][-1] * sr)) for x in drops],
-                             drop_db=opts.loudness + (3.3 if easy else 4.8), strength=0.4 if easy else 0.75)
+    if club:
+        out = fx.club_master(mix, sr, spans, drop_db=opts.loudness + (3.3 if easy else 4.8), strength=0)
     else:
         out = fx.master(mix, sr, target_rms_db=opts.loudness, glue=1.25 if rebuild else 2.0)  # a remix's own dynamics are deliberate
-    return TransformResult(audio=out, sr=sr, original=original, final=final, rate=rate, notes=notes, sections=_map(plan, final, out.shape[1] / sr), choruses=used)
+    length = out.shape[1] / sr
+    sections = _map(plan, final, length)
+    if opts.reverse or mode.reverse:
+        sections = [{**s, "start": round(max(0.0, length - s["end"]), 2), "end": round(length - s["start"], 2)} for s in reversed(sections)]
+    return TransformResult(audio=out, sr=sr, original=original, final=final, rate=rate, notes=notes, sections=sections, choruses=used,
+                           vocals=float(kept_vocals))
 
 
 NAMES = {"intro": "Break", "verse": "Verse", "lift": "Lift", "build": "Build", "drop": "Drop", "end": "Ending", "ring": "Ending", "dj": "DJ mix"}

@@ -39,6 +39,20 @@ def add(remix: dict) -> None:
     _write(os.path.join(folder(), f"{remix['id']}.json"), {**remix, "made": time.time()})
     for old in remixes()[KEPT:]:
         remove(old["id"])
+    _sweep()
+
+
+def _sweep() -> None:
+    """Audio nobody can see any more: a save that broke off. Not the newest files, one may be being written."""
+    names = os.listdir(folder())
+    known = {n[:-5] for n in names if n.endswith(".json")}
+    for n in names:
+        path = os.path.join(folder(), n)
+        try:
+            if re.fullmatch(r"[0-9a-f]{6,32}\.(mp3|wav|flac)", n) and n.split(".")[0] not in known and time.time() - os.path.getmtime(path) > 3600:
+                os.remove(path)
+        except OSError:
+            pass
 
 
 def remixes() -> list[dict]:
@@ -51,15 +65,13 @@ def remixes() -> list[dict]:
 def remove(remix_id: str) -> bool:
     if not re.fullmatch(r"[0-9a-f]{6,32}", remix_id):
         return False
-    gone = False
-    for n in os.listdir(folder()):
-        if n.split(".")[0] == remix_id:
-            try:
-                os.remove(os.path.join(folder(), n))
-                gone = True
-            except OSError:  # Windows will not delete a file that is playing
-                pass
-    return gone
+    mine = sorted((n for n in os.listdir(folder()) if n.split(".")[0] == remix_id), key=lambda n: n.endswith(".json"))
+    for n in mine:  # the audio first: as long as that is there, so is the remix
+        try:
+            os.remove(os.path.join(folder(), n))
+        except OSError:  # Windows will not delete a file that is playing
+            return False
+    return True
 
 
 def _presets_path() -> str:

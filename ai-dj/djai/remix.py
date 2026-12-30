@@ -208,7 +208,7 @@ def find_choruses(stems: dict[str, np.ndarray], sr: int, a: Analysis, n_bars: in
     if len(told) == 2:
         same[tuple(told)] = block(*told)
     if not same:
-        return []
+        return [(told[0], told[0] + PHRASE)] if told else []
     usual, spread = np.median(list(same.values())), np.std(list(same.values())) + 1e-6
     strong = {b: float(power[b : b + PHRASE].mean()) for b in starts}
 

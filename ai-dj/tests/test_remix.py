@@ -484,6 +484,8 @@ def test_the_user_knows_best_where_the_chorus_is():
     assert starts([26, 50]) == [26, 50] and starts([50, 26]) == [26, 50]  # to the bar, even where nothing repeats
     assert starts([16]) == [16, 48] and starts([40]) == [8, 40]  # one is enough: the other is where the same thing comes back
     assert starts([500])[-1] <= 56 and starts([24, 25])[0] in (24, 0)  # beyond the end, and the same place twice
+    alone = [None, None, None, 9, 8, None, None, None]  # one stretch of singing, so nothing comes back
+    assert _choruses(alone)[1] == [] and [lo for lo, _ in _choruses(alone, told=[24])[1]] == [24]
 
 
 def test_a_short_chorus_still_gets_a_full_build():
