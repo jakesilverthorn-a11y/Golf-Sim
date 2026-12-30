@@ -439,7 +439,7 @@ DROPS = {
                         riff="..X.X.....X.X.X.", gate=0.8, loud=(2.0, 0.0, 2.0, -1.5),
                       loops=("6 7 5 1", "6 5 1 3", "1 6 7 5"), rich=True),
     "ukgarage": Drop(("organ", 3, 1.1), ("...X..X.....X...", "..X..X....X..X.."), [("softlead", 0, 1.0), ("pluck", 0, 0.7)], [("vibes", 12, 0.5)],
-                     riff="X..X....X.X..X..", says="x.xx", gate=0.6, loud=(3.0, 2.0, -1.5, -1.0),
+                     riff="X..X....X.X..X..", says="x.xx", gate=0.6, loud=(3.0, 0.5, 1.0, 2.0),
                       loops=("6 6 5 5", "6 5 1 1", "1 1 6 5"), rich=True, last=("vibes", "...x..x.....x.x.", "A", 5)),
     "jersey_club": Drop(("pluck", 4, 1.0), ("X..X..X.........", "X..X..X...X....."), [("bell", 0, 1.0), ("pluck", 0, 0.6)], [("softlead", 0, 0.6)],
                         riff="........X.X..X..", gate=0.5, loud=(3.5, 1.0, 0.5, 0.5),

@@ -34,6 +34,11 @@ djai transform song.mp3 -g avicii -o out.mp3
 - Who plays a drop is in `casts.py`: a lead for eight bars, another for the next eight, then both; somebody who answers
   where the tune leaves room (`Drop.says`, `room_for_answer`), percussion and fills. Bars 5-8 of every eight are a twist on
   bars 1-4, never a copy. Measured on 65 drops: a bar is 0.41 alike to the one four later; one lead over one chord sound was 0.8+.
+- The drop lands after the hook's last line, where the song steps back (`find_choruses`: `sings_on`, `softens`, `ends_badly`). A word on the
+  last beat is the next bar's pick-up (`words.hook`): counted in its own bar it moved Hot N Cold's drop onto "you're up".
+- A drop is beat, bass, one set of chords, one lead (`crowd_drop`, `play_hook`, `BEAT_FIRST`); something joins after eight bars, more in the last.
+  The user found the stacked version "too many instruments and not enough of the beat". Measure balance from the mixer's own buses:
+  a separator files a synth bass under "other".
 - Instruments must belong: `casts.pick` scores line-ups on what the recognizer hears, how held the tune is and how bright the band;
   `casts.tailor` lets in at most one family the song or style does not have (others get a synth, `STAND_IN`), `_introduce` plays it
   softly before the drop, and riff, answers and percussion take the pattern closest to the song's own groove (`groove_of`, `leans`).
