@@ -91,7 +91,8 @@ def hook(words: list[Word], bars: list[np.ndarray], title: str = "") -> np.ndarr
     score = returning(words, title)
     out = np.zeros(len(bars))
     for (start, end, _), s in zip(words, score):
-        for i, b in enumerate(bars):  # a word belongs to the bar that holds its middle
-            if b[0] <= (start + min(end, start + 1.0)) / 2 < b[-1]:
+        for i, b in enumerate(bars):  # a word on the last beat is the pick-up of the bar it leads into ("you're HOT")
+            pickup = 0.3 * (b[-1] - b[0])
+            if b[0] - pickup <= start < b[-1] - pickup:
                 out[i] = max(out[i], s)
     return out / out.max() if out.max() > 0 else None

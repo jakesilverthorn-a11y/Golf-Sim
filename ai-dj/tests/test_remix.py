@@ -663,8 +663,10 @@ def test_the_last_drop_is_bigger_and_every_drop_grows():
         g = genres.get(name)
         parts = remix._club_parts(g.layers, secs, [], g.form, genre=name)
         at = lambda b: {l.name for l in parts if l.bars and b in l.bars}  # noqa: E731
-        assert "higher chords" in at(26) and "higher chords" not in at(18), name
-        assert {n for n in at(50) if n.startswith("last drop's")} and not {n for n in at(18) if n.startswith("last drop's")}, name
+        tuned = lambda b: {l.name for l in parts if l.bars and b in l.bars and remix.role(l.sound) == "music"}  # noqa: E731
+        assert len(tuned(18)) <= 2 and len(tuned(26)) <= 3 and len(tuned(50)) <= 3, (name, tuned(18), tuned(26), tuned(50))  # beat and bass, not an orchestra
+        assert len(at(26)) > len(at(18)), name  # but something joins
+        assert {n for n in at(58) if n.startswith("last drop's")} and not {n for n in at(18) if n.startswith("last drop's")}, name
 
 
 def test_a_song_counted_twice_as_fast_as_anyone_would_is_halved():
@@ -690,7 +692,7 @@ def test_every_style_has_line_ups_that_differ_and_answer_back():
             parts = remix._club_parts(g.layers, secs, [], g.form, remix.Palette(cast=i), name)
             at = lambda b: {l.name for l in parts if l.bars and b in l.bars}  # noqa: E731
             told = [b for b in range(16, 39) if {n for n in at(b) if n.endswith("answer")}]
-            assert len(told) >= 3, (name, c.name)
+            assert len(told) >= 2 and min(told) >= 24, (name, c.name)  # the first eight bars are beat, bass and one tune
             assert f"drop {c.drums[0]}" in at(25) and f"drop {c.drums[0]}" not in at(17) and f"drop {c.drums[0]}" in at(50), name
             assert at(23) & {"fill", "tom fill"}, name  # something rolls into the next eight
 
@@ -789,3 +791,14 @@ def test_a_line_up_is_made_to_fit_the_song():
     a, b = (casts.pick("edm", None, None, 0, 0, Song(((x, 0.4),), 0.6, 0.4, straight)) for x in ("brass", "strings"))
     assert "brass" in CASTS["edm"][a].suits and "strings" in CASTS["edm"][b].suits
     assert {casts.pick("edm", None, None, 0, t, Song((), 0.6, 0.4, straight)) for t in range(3)} == {0, 1, 2}
+
+
+def test_a_pick_up_belongs_to_the_bar_it_leads_into():
+    """"You're HOT", sung just before the bar line, starts the chorus on the next bar; or the drop lands on "you're up"."""
+    from djai import words
+    bars = [np.arange(5) * 0.5 + 2.0 * i for i in range(24)]
+    text = "you're hot then you're cold you're yes then you're no".split()
+    sung = [(first - 0.6 + 0.35 * i, first - 0.3 + 0.35 * i, w) for first in (8.0, 32.0) for i, w in enumerate(text)]
+    sung += [(20.0 + 0.5 * i, 20.3 + 0.5 * i, w) for i, w in enumerate("nobody ever sings these other ones again".split())]
+    hook = words.hook(sorted(sung), bars)
+    assert hook[4] > 0 and hook[16] > 0 and hook[3] == 0 and hook[15] == 0
