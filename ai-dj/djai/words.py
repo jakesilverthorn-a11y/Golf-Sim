@@ -95,3 +95,32 @@ def hook(words: list[Word], bars: list[np.ndarray], title: str = "") -> np.ndarr
             if b[0] <= (start + min(end, start + 1.0)) / 2 < b[-1]:
                 out[i] = max(out[i], s)
     return out / out.max() if out.max() > 0 else None
+
+
+def passages(words: list[Word], least: float = 6.0, apart: float = 20.0) -> list[tuple[float, float, float]]:
+    """Long stretches that are sung twice, as (first time, second time, how much is the same, in words).
+
+    A chorus is usually the longest thing a song says again. Lines are never sung, or heard by the
+    transcriber, quite the same way twice, so a word may be missing or different here and there.
+    """
+    text, at = [_clean(w[2]) for w in words], np.array([w[0] for w in words])
+    n = len(text)
+    if n < 2 * least:
+        return []
+    weigh = [0.5 if w in SMALL else 1.0 for w in text]
+    best, start = np.zeros((n + 1, n + 1)), np.empty((n + 1, n + 1), dtype=object)
+    for i in range(1, n + 1):
+        for j in range(i + 1, n + 1):
+            if at[j - 1] - at[i - 1] < apart:
+                continue
+            same = text[i - 1] == text[j - 1] and text[i - 1] != ""
+            ways = ((best[i - 1, j - 1] + (weigh[i - 1] if same else -0.7), start[i - 1, j - 1]),
+                    (best[i - 1, j] - 0.7, start[i - 1, j]), (best[i, j - 1] - 0.7, start[i, j - 1]))
+            score, begun = max(ways, key=lambda w: w[0])
+            if score > 0:
+                best[i, j] = score
+                start[i, j] = begun if begun is not None else (i - 1, j - 1)
+    ends: dict[tuple[int, int], float] = {}
+    for i, j in zip(*np.where(best >= least)):
+        ends[start[i, j]] = max(ends.get(start[i, j], 0.0), float(best[i, j]))
+    return sorted(((float(at[i]), float(at[j]), s) for (i, j), s in ends.items()), key=lambda x: -x[2])

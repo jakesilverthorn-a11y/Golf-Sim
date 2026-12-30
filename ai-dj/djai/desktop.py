@@ -138,6 +138,9 @@ def self_test() -> int:
     assert np.isfinite(extra.audio).all()
     out = os.path.join(tmp, "out.mp3")
     save(out, res.audio, res.sr)
+    from faster_whisper.vad import get_speech_timestamps  # the lyric listener, with the data file it needs
+
+    get_speech_timestamps(np.zeros(16000, dtype=np.float32))
     print(f"ffmpeg: {ffmpeg_exe()}")
     print(f"self-test ok: {res.final.bpm:.1f} BPM, {os.path.getsize(out)} bytes written")
     shutil.rmtree(tmp, ignore_errors=True)

@@ -289,7 +289,7 @@ def compress(y: np.ndarray, sr: int, threshold_db: float = -18.0, ratio: float =
     return (y * gain * makeup).astype(np.float32)
 
 
-def master(y: np.ndarray, sr: int, target_rms_db: float = -14.0, ceiling: float = 0.97, glue: float = 2.0) -> np.ndarray:
+def master(y: np.ndarray, sr: int, target_rms_db: float = -14.0, ceiling: float = 0.93, glue: float = 2.0) -> np.ndarray:
     """Glue-compress, level to a target loudness, then soft-limit under `ceiling`."""
     y = compress(y, sr, threshold_db=-20, ratio=glue)
     rms = np.sqrt(np.mean(y ** 2)) + 1e-9
@@ -303,11 +303,23 @@ def master(y: np.ndarray, sr: int, target_rms_db: float = -14.0, ceiling: float 
     return y.astype(np.float32)
 
 
+def true_peak(y: np.ndarray, up: int = 4) -> np.ndarray:
+    """For every sample, the highest level around it, counting what a player draws between the samples."""
+    n, block, edge = y.shape[1], 1 << 19, 64
+    out = np.abs(y).max(axis=0)
+    for i in range(0, n, block):  # in pieces: the finer copy of a whole song would not fit in memory
+        a, b = max(0, i - edge), min(n, i + block + edge)
+        fine = np.abs(signal.resample_poly(y[:, a:b], up, 1, axis=1)).max(axis=0).reshape(-1, up).max(axis=1)
+        k = slice(i - a, i - a + min(block, n - i))
+        out[i : i + block] = np.maximum(out[i : i + block], fine[k])
+    return out
+
+
 def limit(y: np.ndarray, sr: int, ceiling: float = 0.97, ahead: float = 0.003, release: float = 0.06) -> np.ndarray:
     """Turn loud peaks down for a moment, starting just before they arrive, instead of bending them."""
     from scipy.ndimage import maximum_filter1d, uniform_filter1d
 
-    peak = np.abs(y).max(axis=0)
+    peak = true_peak(y)
     if peak.max() <= ceiling:
         return y.astype(np.float32)
     w = max(3, int(ahead * sr)) | 1
@@ -349,24 +361,46 @@ def match_tone(y: np.ndarray, sr: int, part: np.ndarray, strength: float = 0.75,
         _, h = signal.sosfreqz(shape(moves), worN=f, fs=sr)
         q = p * np.abs(h) ** 2
         now = np.array([10 * np.log10(q[(f >= a) & (f < b)].sum() / q.sum() + 1e-9) for a, b in zip(CLUB_BANDS, CLUB_BANDS[1:])])
-        moves = np.clip(moves + 0.5 * (start + strength * (want - start) - now), -most, most)
+        moves = moves + 0.5 * (start + strength * (want - start) - now)
+        moves = np.clip(moves - np.median(moves), -most, most)  # only differences count; without this all bands drift down
     return signal.sosfilt(shape(moves), y, axis=-1).astype(np.float32), moves
 
 
-def club_master(y: np.ndarray, sr: int, drops: list[tuple[int, int]], drop_db: float = -9.2, strength: float = 0.75) -> np.ndarray:
+def club_master(y: np.ndarray, sr: int, drops: list[tuple[int, int]], drop_db: float = -9.2, strength: float = 0.75,
+                ceiling: float = 0.89, most: float = 0.5) -> np.ndarray:
     """Finish a dance remix: professional tone, drops at club level, the kick's punch left alone.
 
-    drops: (first, last) samples of every drop; drop_db: how loud they end up (mono level).
+    drops: (first, last) samples of every drop; drop_db: how loud they end up (mono level). ceiling: MP3s come out
+    a little higher than what went in, so 1 dB is left free. most: never push harder than this many dB
+    beyond the level asked for; better a little quieter than flat.
     """
     part = np.concatenate([y[:, i:j] for i, j in drops], axis=1)
     y, _ = match_tone(y, sr, part, strength)
     level = lambda x: 10 * np.log10(np.mean(np.concatenate([x[:, i:j] for i, j in drops], axis=1).mean(axis=0) ** 2) + 1e-12)  # noqa: E731
-    out = y
-    push = drop_db - level(y)
-    for _ in range(3):  # the limiter takes a little away; give it back
-        out = limit(y * 10 ** (push / 20), sr)
-        push += drop_db - level(out)
+    before = np.ones(y.shape[1], dtype=np.float32)  # 1 outside the drops, 0 inside, with a quick fade between
+    for i, j in drops:
+        before[i:j] = 0
+    fade = max(1, int(0.01 * sr))
+    before = np.convolve(np.pad(before, fade, mode="edge"), np.ones(fade) / fade, mode="same")[fade:-fade].astype(np.float32)
+    start = level(y)
+    push, lost, out = drop_db - start, 0.0, y
+    for _ in range(4):
+        # Whatever the limiter takes from the drops the rest gives up too, or the step into the drop is gone.
+        x = y * 10 ** ((push - lost * before) / 20)
+        out = limit(round_peaks(x, ceiling), sr, ceiling)
+        lost = max(0.0, start + push - level(out))
+        push = min(push + drop_db - level(out), drop_db - start + most)
     return out
+
+
+def round_peaks(y: np.ndarray, ceiling: float) -> np.ndarray:
+    """Round off the very tips of drum hits, a few samples long, so the limiter has less to pull down."""
+    knee, top = 0.8 * ceiling, 1.3 * ceiling
+    mag = np.abs(y)
+    over = mag > knee
+    y = y.copy()
+    y[over] = np.sign(y[over]) * (knee + (top - knee) * np.tanh((mag[over] - knee) / (top - knee)))
+    return y
 
 
 def pan(y_mono: np.ndarray, position: float) -> np.ndarray:

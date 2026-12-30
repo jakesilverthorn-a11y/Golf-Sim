@@ -620,7 +620,7 @@ function upload(file) { const fd = new FormData(); fd.append("file", file); open
 async function openSong(request, name) {
   drop.textContent = `Analysing ${name}…`;
   const r = await request;
-  if (!r.ok) { drop.textContent = "Could not read that file. Try another."; return; }
+  if (!r.ok) { const e = await r.json().catch(() => ({})); drop.textContent = `${e.error || "Could not read that file."} Click to choose another.`; return; }
   const d = await r.json();
   state.song = d.id; state.songName = name.replace(/\.[^.]+$/, ""); state.analysis = d.analysis;
   const a = d.analysis;

@@ -11,6 +11,7 @@ import uuid
 from importlib import resources
 
 from flask import Flask, abort, jsonify, request, send_from_directory
+from werkzeug.exceptions import HTTPException
 
 from . import genres as genre_lib
 from . import library, settings
@@ -34,6 +35,10 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
     rendering = threading.Lock()  # one remix at a time: two at once can use up all the memory
     settings.apply()
 
+    @app.errorhandler(HTTPException)
+    def _explain(e: HTTPException):
+        return jsonify({"error": e.description}), e.code
+
     def _song(song_id: str) -> dict:
         if song_id not in songs:
             abort(404, "song not found; load it again")
@@ -44,9 +49,16 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
         from .pipeline import analyse_once
 
         try:
-            info = analyse_once(load(path), SR).summary()
-        except Exception as e:  # unreadable audio
-            abort(400, f"could not read audio: {e}")
+            y = load(path)
+        except Exception:
+            log.warning("could not read %s", os.path.splitext(path)[1], exc_info=True)
+            abort(400, "This file can't be read as music. It may be damaged, or locked to the app it came from "
+                       "(songs saved inside Spotify or Apple Music can't be opened anywhere else).")
+        if y.shape[1] < 3 * SR:
+            abort(400, "This is shorter than three seconds, too short to remix.")
+        if abs(y).max() < 1e-4:
+            abort(400, "This file is silent.")
+        info = analyse_once(y, SR).summary()
         info["name"] = name
         song_id = uuid.uuid4().hex[:12]
         song = songs[song_id] = {"path": path, "name": name, "analysis": info, "ready": False}
@@ -126,7 +138,7 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
             abort(400, "no file")
         ext = os.path.splitext(f.filename)[1].lower()
         if ext not in ALLOWED:
-            abort(400, f"unsupported file type {ext}")
+            abort(400, f"{ext or 'This'} is not a kind of music file the app knows. Use MP3, WAV, FLAC, M4A, AAC, OGG, OPUS, AIFF or WMA.")
         path = os.path.join(work, uuid.uuid4().hex[:12] + ext)
         f.save(path)
         return jsonify(_register(path, os.path.basename(f.filename)))
@@ -137,7 +149,7 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
             abort(403)
         path = str((request.get_json(force=True) or {}).get("path", ""))
         if os.path.splitext(path)[1].lower() not in ALLOWED or not os.path.isfile(path):
-            abort(400, "not an audio file")
+            abort(400, "That file is not there any more, or is not a music file.")
         return jsonify(_register(path, os.path.basename(path)))
 
     @app.get("/song/<song_id>")

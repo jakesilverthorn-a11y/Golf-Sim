@@ -138,8 +138,10 @@ def test_form_is_whole_phrases_and_her_line_returns_in_the_drop():
     assert f.sections[-1].kind == "ring"  # a DJ outro fades too
     assert len(f.order) == len(f.sung) == f.sections[-1].end
     drop = next(s for s in f.sections if s.kind == "drop")
-    assert f.order[drop.start : drop.start + 8] == [28, 29, 30, 31] * 2
-    assert f.sung[drop.start : drop.start + 8] == [False] * 4 + [True] * 4
+    # the riff alone, the bar that leads into her line, then the chorus sung straight through: never four bars on repeat
+    assert f.order[drop.start : drop.start + 8] == [28, 29, 30, 31, 28, 29, 30, 27]
+    assert f.order[drop.start + 8 : drop.start + 16] == list(range(28, 36))
+    assert f.sung[drop.start : drop.start + 16] == [False] * 8 + [True] * 8
     assert not any(f.sung[:16])
     assert f.order[16] == 8 and f.sung[16]  # the verse follows the DJ intro directly
 
@@ -439,7 +441,7 @@ def test_drop_ends_on_a_hit():
     assert {"clubkick", "bass"} <= at(23) and {"impact", "crash", "sub", "supersaw"} <= at(24) and "clubkick" not in at(24)
 
 
-def _choruses(parts, hook=None):
+def _choruses(parts, hook=None, passages=()):
     """Eight bars per part, sung to the tune of that number (None: not sung), over a band at one level."""
     sr, bar = 22050, 2.0
     t = np.arange(int(bar / 8 * sr)) / sr
@@ -457,7 +459,7 @@ def _choruses(parts, hook=None):
     beats = np.arange(64 * 4 + 1) * bar / 4
     a = Analysis(bpm=120.0, beats=beats, downbeat=0, key_root=0, mode="major", chords=[Chord(0, "maj")] * 64, duration=n / sr)
     sections, first, bars = remix.plan_sections(stems, sr, a, True)
-    return sections, remix.find_choruses(stems, sr, a, bars, first, sections, hook)
+    return sections, remix.find_choruses(stems, sr, a, bars, first, sections, hook, passages)
 
 
 def test_chorus_is_the_part_that_comes_back_not_the_loud_part():
@@ -474,6 +476,11 @@ def test_the_words_tell_a_chorus_from_a_verse_that_also_comes_back():
     hook = np.zeros(64)
     hook[16:24] = hook[48:56] = 1.0
     assert [lo for lo, _ in _choruses(parts, hook)[1]] == [16, 48]
+
+
+def test_the_longest_words_sung_twice_point_at_the_chorus():
+    parts = [None, 1, 9, 2, 3, 1, 9, 5]
+    assert [lo for lo, _ in _choruses(parts, None, [(32.2, 96.2, 14.0), (16.0, 80.0, 6.5)])[1]] == [16, 48]
 
 
 def test_a_short_chorus_still_gets_a_full_build():

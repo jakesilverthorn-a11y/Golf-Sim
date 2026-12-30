@@ -9,11 +9,12 @@ from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, co
 datas = collect_data_files("djai")
 datas += collect_data_files("librosa")
 datas += collect_data_files("imageio_ffmpeg")
+datas += collect_data_files("faster_whisper")  # its voice detector
 datas += copy_metadata("librosa") + copy_metadata("imageio_ffmpeg")
 
-binaries = collect_dynamic_libs("onnxruntime") + collect_dynamic_libs("pedalboard")
+binaries = collect_dynamic_libs("onnxruntime") + collect_dynamic_libs("pedalboard") + collect_dynamic_libs("ctranslate2")
 
-hiddenimports = collect_submodules("librosa") + collect_submodules("djai") + collect_submodules("pedalboard")
+hiddenimports = collect_submodules("librosa") + collect_submodules("djai") + collect_submodules("pedalboard") + ["faster_whisper", "ctranslate2"]
 hiddenimports += ["sklearn.utils._typedefs", "sklearn.neighbors._partition_nodes"]
 
 excludes = ["torch", "transformers", "tensorflow", "matplotlib", "IPython", "pytest", "tkinter"]

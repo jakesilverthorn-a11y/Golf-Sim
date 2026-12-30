@@ -157,12 +157,14 @@ def plan_sections(stems: dict[str, np.ndarray], sr: int, a: Analysis, electronic
 
 
 def find_choruses(stems: dict[str, np.ndarray], sr: int, a: Analysis, n_bars: int, first_sung: int,
-                  sections: list[Section], hook: np.ndarray | None = None) -> list[tuple[int, int]]:
+                  sections: list[Section], hook: np.ndarray | None = None,
+                  passages: list[tuple[float, float, float]] = ()) -> list[tuple[int, int]]:
     """Two places where the song sings its chorus, as (first bar, end), eight bars or more each.
 
     Loudness alone calls a full band's first verse a chorus. What makes a chorus is that the same words
     and tune come back, usually louder and higher than what is around them, and not straight away.
     hook: how much of the song's hook every bar sings (words.hook), when the words are known.
+    passages: the long stretches of words that are sung twice (words.passages), in seconds.
     """
     import librosa
 
@@ -210,10 +212,16 @@ def find_choruses(stems: dict[str, np.ndarray], sr: int, a: Analysis, n_bars: in
     hooky = lambda b: float(h[b : b + PHRASE].mean())  # noqa: E731
     begins = lambda b: float(h[b : b + 2].mean() - (h[max(0, b - 4) : b].mean() if b else 0.0))  # noqa: E731
 
+    top = max((s for *_, s in passages), default=0.0)
+
+    def told(p, q):  # do the same long lines start at both places? The first word may lead the bar in, or trail it
+        near = lambda b, t: max(0.0, 1 - max(0.0, abs(t - bars[b][0]) / (bars[b][-1] - bars[b][0]) - 0.75) / 2)  # noqa: E731
+        return max((min(1.0, s / 10) * (0.5 + 0.5 * s / top) * near(p, t) * near(q, u) for t, u, s in passages), default=0.0)
+
     def worth(p, q):
         early = max(0, first_sung + PHRASE - p) / PHRASE  # a verse comes first
         late = max(0.0, p / n - 0.45)
-        return 0.5 * (same[p, q] - usual) / spread + 0.9 * (strong[p] + strong[q]) + 2.0 * (hooky(p) + hooky(q)) - 1.5 * early - 6.0 * late \
+        return 0.5 * (same[p, q] - usual) / spread + 0.9 * (strong[p] + strong[q]) + 2.0 * (hooky(p) + hooky(q)) + 4.0 * told(p, q) - 1.5 * early - 6.0 * late \
             + (0.4 if (p - phase) % 4 == 0 else 0.0) + (0.2 if (q - p) % 4 == 0 else 0.0)
 
     p, q = max(same, key=lambda x: worth(*x))
@@ -347,13 +355,15 @@ def arrange_club(layers: list[Layer], sections: list[Section]) -> list[Layer]:
     fills = {b for s in drops for b in range(s.start + 7, s.end, 8)}  # the kick steps out for a bar, then lands again
     out = []
     phase = drops[0].start % PHRASE if drops else 0
+    grown = [b for s in drops for b in range(s.start + min(PHRASE, s.end - s.start), s.end)]  # what a drop has left to give when the chorus lands on it
+    floor = any(l.sound in KICKS and l.pattern.lower()[::4] == "xxxx" for l in layers)
     for l in layers:
         if l.sound == "crash":
             continue
         r = role(l.sound)
-        play = bars("drop")
+        play = grown if l.sound in LIGHT_DRUMS and any(x.sound == "openhat" for x in layers) else bars("drop")
         if r == "drums":
-            play += [b for s in dj if s.level >= 2 or l.sound not in KICKS for b in range(s.start, s.end)]
+            play = play + [b for s in dj if s.level >= 2 or l.sound not in KICKS for b in range(s.start, s.end)]
             if l.sound in KICKS:
                 first = [s for s in dj if s.start == 0 or (s.level == 2 and s.start < drops[0].start)]
                 ease = {b for s in first[-1:] for b in range(s.end - 4, s.end)}  # hand over to the verse gently
@@ -368,7 +378,8 @@ def arrange_club(layers: list[Layer], sections: list[Section]) -> list[Layer]:
         Layer("pad", "X...............", notes="C", octave=3, gain_db=-14, length=16.5, bars=calm + lifted + bars("drop"), name="held chords", **quiet()),
         Layer("piano", "X.....x.....x...", notes="C", octave=3, gain_db=-13, length=5, bars=late + lifted, name="soft piano", **quiet()),
         Layer("pluck", "x..x..x.x..x..x.", notes="A", octave=4, gain_db=-13, length=2.5, bars=lifted, name="moving chords", **quiet()),
-        Layer("supersaw", "X...............", notes="C", octave=4, gain_db=-13, length=16.0, bars=bars("drop"), name="wide chords", **quiet()),
+        Layer("supersaw", "X...............", notes="C", octave=4, gain_db=-13, length=16.0, bars=grown, name="wide chords", **quiet()),
+        Layer("ride", "..x...x...x...x.", gain_db=-7, bars=grown if floor else [], name="ride", **quiet()),
         Layer("supersaw", "x.x.x.x.x.x.x.x.", notes="C", octave=4, gain_db=-9, length=1.6, bars=bars("build", last=1), name="driving chords", **quiet()),
         Layer("supersaw", "X..X..X...X..X..", notes="C", octave=4, gain_db=-10, length=2.2, bars=bars("drop"), name="chord rhythm", **quiet()),
         Layer("clap", "x...x...x...x...", gain_db=-4, bars=lifted, name="claps on every beat", **quiet()),
@@ -945,8 +956,8 @@ def make_form(sections: list[Section], first_sung: int, n_bars: int, intro: int,
             form.add(list(range(ready, ready + half)), 2, kind="lift")
             form.add(list(range(ready + half, ready + 2 * half)), 2, build=True, kind="build")
             where = len(form.order)
-            size = drop_bars // 2 if relaxed and i == 0 else drop_bars + PHRASE * (i > 0 and style in ANTHEMIC)  # the last one is the biggest
-            if style in ANTHEMIC:  # the riff, then the chorus over the whole drop; cut_points finds her pick-up
+            size = drop_bars // 2 if relaxed and i == 0 else drop_bars + PHRASE * (i > 0 and not relaxed)  # the last one is the biggest
+            if not relaxed:  # the riff, then the chorus over the whole drop; cut_points finds her pick-up
                 whole = max(4, min(16, (hi - hook) // PHRASE * PHRASE))
                 sing = hook if whole >= PHRASE else max(lo, hi - PHRASE)  # never the same four bars over and over
                 riff = _loop(hook, hook + 4, PHRASE - 1) + [max(0, sing - 1)]
@@ -954,7 +965,7 @@ def make_form(sections: list[Section], first_sung: int, n_bars: int, intro: int,
             else:
                 form.add(_loop(hook, hook + 4, size), 3, sung=False, kind="drop")
             for j in range(where, len(form.order)):
-                form.sung[j] = (j - where) >= 12 if relaxed else (j - where) >= PHRASE if style in ANTHEMIC else (j - where) % 8 >= 4
+                form.sung[j] = (j - where) >= (12 if relaxed else PHRASE)
             at = hi
         if last_sung is None or last_sung < choruses[0][1]:
             form.add(_loop(hook, hook + 4, 4), 1, kind="end")
@@ -1209,7 +1220,7 @@ def play_hook(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int,
     for s in drops:
         for p in range(s.start, s.end):
             step = (bars[p][-1] - bars[p][0]) / 16
-            under = 0.75 if line and form.sung[p] else 1.0  # steps back when she sings
+            under = 0.75 if style != "tropical" and form.sung[p] else 1.0  # steps back when she sings
             for at, length, note in tune(p):
                 voices = first + (join if s is drops[-1] else []) + (more if p - s.start >= (PHRASE if line else (s.end - s.start) // 2) else [])
                 for sound, octave, gain in voices:
@@ -1272,8 +1283,11 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
         hooks = {}
         if club:
             when = lambda t: float(np.interp(t, before, after))  # noqa: E731 - from the song's time to the remix's
-            hook = lyrics.hook([(when(p), when(q), w) for p, q, w in (words() if words else [])], a.bars()[:n_bars], title)
-            if len(found := find_choruses(stems, sr, a, n_bars, first_sung, sections, hook)) == 2:
+            heard = words() if words else []
+            hook = lyrics.hook([(when(p), when(q), w) for p, q, w in heard], a.bars()[:n_bars], title)
+            twice = [(when(t), when(u), much) for t, u, much in lyrics.passages(heard)]
+            found = find_choruses(stems, sr, a, n_bars, first_sung, sections, hook, twice)
+            if len(found) == 2:
                 sections = mark_choruses(sections, found)
             say("finding the tune for the drop in the singer's own melody")
             hooks, melody = find_hooks(stems["vocals"], sr, a, sections)
@@ -1322,6 +1336,7 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     if hook is not None and not hook.any():
         hook = None
     crowd = club and g.form in ANTHEMIC
+    big = club and g.form != "tropical"
     new_drums = "drums" in buses
     new_bass = "bass" in buses or any(l.sound == "kick808" for l in everything)
 
@@ -1379,6 +1394,9 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     target = dict(zip(("drums", "bass", "music"), BALANCE.get(g.category, (-4.0, -6.0, -7.0))))
     if crowd:  # the kick is the loudest thing in the room (measured), and chords and lead are one wall
         target.update(drums=3.0, bass=-1.0, music=-0.5)
+    elif big:
+        target["drums"] += 1.5
+    if big:
         for r in buses:
             if r == "music":  # the kick and bass own the bottom; the chords keep their body
                 here = _bar_curve(np.isin(np.arange(len(bars)), [b for s in sections if s.kind == "drop" for b in range(s.start, s.end)]).astype(float), bars, sr, n, 0.0, ramp=0.01)
@@ -1398,7 +1416,7 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
         now = _loud_db(hook, sr, bars, [b for s in sections if s.kind == "drop" for b in range(s.start, s.end)])
         if now is not None:
             hook = hook * 10 ** ((ref + 1.0 + 20 * np.log10(max(k, 0.05)) - now) / 20)
-            if crowd:  # bright, and no wider than a club system in mono can take
+            if big:  # bright, and no wider than a club system in mono can take
                 hook = fx.stereo_width(fx.eq(hook, sr, high_db=4, high_freq=4500), 0.9)
                 if palette.kit:  # real instruments have less air on top than saws; the drop needs it back
                     hook = fx.eq(hook, sr, high_db=2, high_freq=8000)
@@ -1453,8 +1471,8 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
         want = np.zeros(len(bars))
         # dB relative to the drop, as measured: the climb is what makes the drop feel big
         goal = {"intro": -11.5, "verse": -10.0, "lift": -4.0, "build": -2.5, "drop": 0.0, "end": -10.0, "dj": -5.0}
-        if crowd:  # hold more back beforehand: the drop feels as big as the step up to it
-            goal.update(lift=-6.0, build=-4.0)
+        if big:  # hold more back beforehand: the drop feels as big as the step up to it
+            goal.update(lift=-5.0, build=-3.0)
         if g.form == "tropical":  # an easy lift rather than an explosion
             goal = {x: v * 0.8 for x, v in goal.items()}
         level_of = lambda s: _db(whole[:, int(bars[s.start][0] * sr) : int(bars[s.end - 1][-1] * sr)])  # noqa: E731
@@ -1471,7 +1489,7 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
                 want[s.start : s.end] += np.linspace(-1.0, 1.5, s.end - s.start)
                 last = _db(whole[:, int(bars[s.end - 1][0] * sr) : int(bars[s.end - 1][-1] * sr)])
                 # The held breath: a step down, never a hole (65 professional drops: 1 to 7 dB below the drop).
-                want[s.end - 1] = np.clip(want[s.end - 1] - 1.5, base_db - 6.0 - last, base_db - 3.0 - last)
+                want[s.end - 1] = np.clip(want[s.end - 1] - 1.5, base_db - 5.0 - last, base_db - 2.5 - last)
         ride = _bar_curve(10 ** (want / 20), bars, sr, n, 1.0, ramp=0.02)
         vocal = vocal * ride
         ease = np.zeros(n, dtype=np.float32)  # out of a drop the band falls away over a bar; the voice is there at once

@@ -51,3 +51,12 @@ def test_other_alphabets_count_as_words():
     song = sing((4, "мы шли по берегу реки одни"), (8, "унеси меня за синее море"), (20, "унеси меня за синее море"), (24, "и ничего не росло в саду"))
     h = words.hook(song, BARS)
     assert h[8] == 1 and h[20] == 1 and h[4] == 0
+
+
+def test_the_longest_passage_sung_twice_is_found_despite_misheard_words():
+    song = sing((2, "one early morning before anybody woke"), (6, "hold the lantern higher so the sailors find their harbour before winter"),
+                (16, "someone painted every window silver"), (24, "hold a lantern higher so sailors find their harbour before winter"),
+                (30, "someone painted every window silver"))
+    first, second, much = words.passages(song, apart=20)[0]
+    assert (first, second) == (12.0, 48.0) and much >= 6
+    assert words.passages(song[:8]) == [] and words.passages(song, apart=200) == []
