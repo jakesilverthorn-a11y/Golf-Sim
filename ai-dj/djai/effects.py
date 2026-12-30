@@ -27,7 +27,22 @@ def _has_rubberband() -> bool:
 
 # ---------------------------------------------------------------- tempo & pitch
 
+def _built_in() -> bool:
+    """The same stretcher as a Python package. It comes with the app on every system."""
+    try:
+        import pedalboard  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
 def _rubberband(y: np.ndarray, sr: int, rate: float, semitones: float, formant: str, transients: str) -> np.ndarray:
+    if not _has_rubberband():
+        from .warp import warp
+
+        # by way of the beat warper: in one go this stretcher drifts, 0.1 s over a song
+        src = np.append(np.arange(0, y.shape[1] / sr - 1.0, 2.0), y.shape[1] / sr)
+        return warp(y, sr, src, src / rate, semitones, keep_formants=formant == "preserved", voice=transients == "smooth")
     with tempfile.TemporaryDirectory() as tmp:
         src, dst = os.path.join(tmp, "in.wav"), os.path.join(tmp, "out.wav")
         sf.write(src, y.T, sr, subtype="FLOAT")
@@ -48,12 +63,12 @@ def stretch_and_shift(y: np.ndarray, sr: int, rate: float = 1.0, semitones: floa
     pitch change); anything else sets them independently (gender/age changes).
     smooth: use soft transients (better for vocals than the drum-friendly default).
 
-    Uses Rubber Band through ffmpeg when available (much cleaner), otherwise librosa.
+    Uses Rubber Band, through ffmpeg or as a Python package (much cleaner), otherwise librosa.
     """
     if abs(rate - 1.0) < 1e-4 and abs(semitones) < 1e-4 and not formant:
         return y
     transients = "smooth" if smooth else "crisp"
-    if _has_rubberband():
+    if _has_rubberband() or _built_in():
         if formant is None or abs(formant - semitones) < 1e-4:
             return _rubberband(y, sr, rate, semitones, "shifted", transients)
         if abs(formant) < 1e-4:

@@ -50,7 +50,10 @@ def test_cymbals_are_wide_and_lose_nothing_in_mono():
 
 
 @pytest.mark.parametrize("change", [dict(rate=1.2), dict(semitones=2, formant=0, smooth=True), dict(semitones=-4, formant=-2, smooth=True)])
-def test_a_singer_in_the_middle_stays_in_the_middle(change):
+@pytest.mark.parametrize("ffmpeg_can", [True, False])  # some builds of ffmpeg come without the stretcher
+def test_a_singer_in_the_middle_stays_in_the_middle(change, ffmpeg_can, monkeypatch):
+    if not ffmpeg_can:
+        monkeypatch.setattr(fx, "_RUBBERBAND", False)
     sr = 44100
     t = np.arange(4 * sr) / sr
     tone = sum(np.sin(2 * np.pi * 220 * h * t + 0.4 * np.sin(2 * np.pi * 5 * t)) / h for h in range(1, 8)) * (0.6 + 0.4 * np.sin(2 * np.pi * 2 * t))
@@ -58,6 +61,7 @@ def test_a_singer_in_the_middle_stays_in_the_middle(change):
     voice = (0.1 * np.stack([tone + 0.05 * room, tone - 0.05 * room])).astype(np.float32)
     x = fx.stretch_and_shift(voice, sr, **change)
     assert 10 * np.log10(np.mean((x[0] - x[1]) ** 2) / np.mean((x[0] + x[1]) ** 2)) < -15
+    assert abs(x.shape[1] - len(t) / change.get("rate", 1.0)) < 0.05 * sr
 
 
 def test_a_whisper_is_close_not_all_around():
@@ -67,3 +71,15 @@ def test_a_whisper_is_close_not_all_around():
     tone = 0.2 * np.sin(2 * np.pi * 600 * np.arange(2 * sr) / sr).astype(np.float32)
     x = whisper(np.stack([tone, tone]), sr)
     assert 10 * np.log10(np.mean((x[0] - x[1]) ** 2) / np.mean((x[0] + x[1]) ** 2)) < -6
+
+
+@pytest.mark.parametrize("change", [dict(semitones=-4, formant=-2), dict(rate=0.9)])
+def test_a_long_song_does_not_drift(change, monkeypatch):
+    monkeypatch.setattr(fx, "_RUBBERBAND", False)
+    sr = 22050
+    t = np.arange(90 * sr) / sr
+    clicks = (0.5 * np.sin(2 * np.pi * 300 * t) * np.exp(-(((t % 1.0) - 0.5) / 0.03) ** 2)).astype(np.float32)
+    x = np.abs(fx.stretch_and_shift(np.stack([clicks, clicks]), sr, smooth=True, **change)[0])
+    due = 88.5 / change.get("rate", 1.0)
+    i, w = int(due * sr), int(0.3 * sr)
+    assert abs(np.average(np.arange(-w, w), weights=x[i - w : i + w] ** 2)) < 0.015 * sr
