@@ -38,7 +38,8 @@
     }
 
     Write-Host 'Installing AI DJ. The first time takes a few minutes...'
-    & $python -m pip install --quiet --disable-pip-version-check --upgrade $source
+    # never from pip's saved downloads: an old copy of the app would name an old list of the parts it needs
+    & $python -m pip install --quiet --disable-pip-version-check --upgrade --no-cache-dir $source
     if (-not $LASTEXITCODE) {  # the version number may not have changed, so always refresh the app itself
         & $python -m pip install --quiet --disable-pip-version-check --force-reinstall --no-deps --no-cache-dir $source
     }
