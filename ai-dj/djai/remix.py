@@ -503,7 +503,7 @@ SCENES = {
                       (("chip", RUN, "A", 5, -14, 0.9), ("snare", QUARTERS, "R", 2, -8, 1)), band=0.3),
 }
 FLOWS = {  # bars. Club styles roll on; festival ones stop, climb and hit
-    "edm": Flow(riff=16, first=24, last=32),
+    "edm": Flow(first=24, last=32),  # eight bars of riff, then everybody sings
     "house": Flow(build=4, groove=True),
     "tech_house": Flow(riff=16, first=24, last=24, build=4, groove=True),
     "techno": Flow(riff=16, first=24, last=32, build=4, groove=True),
@@ -741,13 +741,15 @@ def crowd_drop(parts: list[Layer], sections: list[Section], drop: Drop = DROPS["
     voicing = "R" if sound == "power" else "J" if drop.rich and not cast else "C"
     twist = {b for s in drops for b in range(s.start, s.end) if (b - s.start) % PHRASE >= PHRASE // 2} if cast else set()  # bars 5-8 answer bars 1-4, they don't copy them
     varied = _vary(rhythm, drop)
-    if not drop.riff:  # the tune shares the chords' rhythm, so only every other bar may leave it, and late
+    if cast and locks(rhythm):  # everybody hits one rhythm; the tune's turn is in the notes
+        twist = set()
+    elif not drop.riff:  # the tune shares the chords' rhythm, so only every other bar may leave it, and late
         twist = {b for b in twist if b - 1 in twist and b + 1 not in twist or b - 1 not in twist}
         varied = rhythm[:8] + varied[8:]
     out.append(Layer(sound, rhythm, notes=voicing, octave=octave, gain_db=-1 + even(sound), length=length, bars=sorted(inside - twist), name="chord body", **quiet))
     out.append(Layer(sound, varied, notes=voicing, octave=octave, gain_db=-1 + even(sound), length=length, bars=sorted(twist), name="chord body, varied", **quiet))
     if cast:
-        out += _replies(cast, drop, drops, stop, turns, quiet, even)
+        out += _replies(cast, drop, drops, stop, turns, quiet, even, locks(rhythm))
     # it grows: the pros' upper middle is 1 dB louder after eight bars and 2 dB after twelve, and the last drop is no copy
     final = set(range(drops[-1].start, drops[-1].end)) if len(drops) > 1 else set()
     grown = sorted(b for s in drops for b in range(s.start + PHRASE, s.end) if b not in final)
@@ -794,14 +796,16 @@ def crowd_drop(parts: list[Layer], sections: list[Section], drop: Drop = DROPS["
     return out
 
 
-def _replies(cast: Cast, drop: Drop, drops: list[Section], stop: set[int], turns: set[int], quiet: dict, even) -> list[Layer]:
+def _replies(cast: Cast, drop: Drop, drops: list[Section], stop: set[int], turns: set[int], quiet: dict, even, together: bool = False) -> list[Layer]:
     """The rest of the band: somebody who answers the tune where it leaves room, percussion that joins after
     eight bars, and a fill into every new eight."""
     sound, pattern, notes, octave, length = cast.answer
     gaps, ends = [], []  # whole bars the tune leaves alone, and the second halves of every fourth bar
     for s in drops:
         for b in range(s.start, s.end - 1):
-            if drop.says[(b - s.start) % 4] == ".":
+            if together and s is not drops[-1]:
+                continue
+            if drop.says[(b - s.start) % 4] == "." and not together:
                 gaps.append(b)
             elif room_for_answer(drop, b - s.start):
                 ends.append(b)
@@ -1539,14 +1543,53 @@ def anthem_line(phrase: list[list], key_root: int, mode: str, chords: list[Chord
     return out
 
 
-def anthem_melody(form: Form, melody: dict[int, list], a: Analysis, rhythm: str = ANTHEM) -> dict[int, list]:
+def locks(rhythm: str) -> bool:
+    """Whether chords, tune and band all hit this one rhythm. Sparser ones leave the tune a rhythm of its own."""
+    return sum(c != "." for c in rhythm) >= 4
+
+
+def riff_line(phrase: list[list], key_root: int, mode: str, chords: list[Chord], hops: tuple[int, ...]) -> list[list]:
+    """A hook, not a melody: one bar made of three of her notes, said three times over the changing chords, then a
+    turn that climbs. In the pros' drops a bar's rhythm is the last one's again; a line that only follows her never sticks.
+    """
+    sung = [[(at, long, note) for at, long, note in bar] for bar in phrase]
+    if not any(sung):
+        return [[] for _ in phrase]
+    source = max(sung[:2] if any(sung[:2]) else sung, key=len)
+    middle = float(np.median([x[2] for bar in sung for x in bar]))
+    fold = lambda m: m - 12 * round((m - middle) / 12)  # noqa: E731 - octave slips of the pitch tracking
+    weight: dict[int, float] = {}
+    for bar in sung:
+        for _, long, m in bar:
+            weight[int(round(fold(m)))] = weight.get(int(round(fold(m))), 0.0) + long
+    three = sorted(weight, key=lambda m: -weight[m])[:3]
+    raw = [min(three, key=lambda k: abs(k - fold(min(source, key=lambda x: abs(x[0] - at))[2]))) for at in hops]
+    if len(set(raw)) == 1:  # she holds one note here: a hook needs a second one
+        raw[len(raw) // 2] += 3
+    home = key_root if mode == "major" else key_root + 3
+    five = {(home + o) % 12 for o in (0, 2, 4, 7, 9)}
+    out = []
+    for i, chord in enumerate(chords[: len(phrase)]):
+        tones = {(chord.root + o) % 12 for o in (0, 4 if chord.quality == "maj" else 3, 7)}
+        safe = {t for t in five if all((t - c) % 12 not in (1, 11) for c in tones)} | tones
+        put = lambda m, allowed: min(range(m - 6, m + 7), key=lambda c: (c % 12 not in allowed, abs(c - m), c))  # noqa: E731
+        bar = [put(m, tones if at % 4 == 0 or j == 0 else safe) for j, (at, m) in enumerate(zip(hops, raw))]
+        if i % 4 == 3:  # the turn: two steps up, so that the next bar is wanted
+            for j in range(max(1, len(bar) - 2), len(bar)):
+                bar[j] = next(c for c in range(bar[j - 1] + 2, bar[j - 1] + 16) if c % 12 in tones)
+        out.append([(at, (hops[j + 1] if j + 1 < len(hops) else 16) - at, m) for j, (at, m) in enumerate(zip(hops, bar))])
+    return out
+
+
+def anthem_melody(form: Form, melody: dict[int, list], a: Analysis, rhythm: str = ANTHEM, riff: bool = False) -> dict[int, list]:
     """The anthem for every bar of the drops, by position in the remix."""
     out: dict[int, list] = {}
     hops = tuple(i for i, c in enumerate(rhythm) if c != ".")
     for s in form.sections:
         for p in range(s.start, s.end - 3, 4) if s.kind == "drop" else ():
             chords = [a.chords[min(p + i, len(a.chords) - 1)] for i in range(4)] if a.chords else [Chord(a.key_root, "maj" if a.mode == "major" else "min")] * 4
-            for i, bar in enumerate(anthem_line([melody.get(form.order[p] + i, []) for i in range(4)], a.key_root, a.mode, chords, hops)):
+            source = s.start if riff and any(melody.get(form.order[s.start] + i) for i in range(4)) else p  # one riff for the whole drop
+            for i, bar in enumerate((riff_line if riff else anthem_line)([melody.get(form.order[source] + i, []) for i in range(4)], a.key_root, a.mode, chords, hops)):
                 out[p + i] = bar
     return out
 
@@ -1559,7 +1602,7 @@ def play_hook(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int,
     lead = cast.lead if cast else drop.lead
     like = lead[0][0]
     if cast and not palette.front:  # one tune on one sound: three pros' drops have two or three notes sounding, not eight
-        lead = lead[:1]
+        lead = lead[:1] + tuple((x, up, 0.6 * gain) for x, up, gain in drop.lead[:1] if x != lead[0][0])  # the style's own sound in unison: two that sound like one, bigger
     first, more, other = ([(x, up, gain * match_gain(x, "supersaw")) for x, up, gain in part] for part in (lead, () if cast else drop.more, cast.other[:1] if cast else ()))
     size = lambda part: sum(g * g / match_gain(x, "supersaw") ** 2 for x, _, g in part) ** 0.5  # noqa: E731 - how loud a group is
     dressed = lambda kit, db: [(x, up, first[0][2] * match_gain(x, like) * 10 ** ((gain + db) / 20)) for x, up, gain in kit.lead]  # noqa: E731
@@ -1571,7 +1614,8 @@ def play_hook(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int,
     bars = a.bars()
     out = np.zeros((2, n), dtype=np.float32)
     drops = [s for s in form.sections if s.kind == "drop"]
-    line = anthem_melody(form, melody, a, palette.riff or drop.riff or palette.rhythm)
+    together = cast is not None and locks(palette.rhythm)
+    line = anthem_melody(form, melody, a, palette.rhythm if together else palette.riff or drop.riff or palette.rhythm, together)
     tune = lambda p: line.get(p, [])  # noqa: E731
     known = [x[2] for s in drops for p in range(s.start, s.end) for x in tune(p)]
     if not known:
@@ -1582,12 +1626,12 @@ def play_hook(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int,
             step = (bars[p][-1] - bars[p][0]) / 16
             under = 0.75 if form.sung[p] else 1.0  # steps back when she sings
             under *= 1.25 if s is drops[-1] and len(drops) > 1 else 1.12 if p - s.start >= PHRASE else 1.0  # the tune itself grows, not only what is around it
-            if p - s.start < riff - 1 and drop.says[(p - s.start) % 4] == ".":  # the chords and the bass have the floor
+            if not together and p - s.start < riff - 1 and drop.says[(p - s.start) % 4] == ".":  # the chords and the bass have the floor
                 continue
             here = p - s.start
             block, last = here // PHRASE, s is drops[-1] and len(drops) > 1
             for at, length, note in tune(p):
-                if cast and at >= 8 and room_for_answer(drop, here):
+                if cast and at >= 8 and room_for_answer(drop, here) and (not together or last and here >= PHRASE):
                     continue
                 late = here >= PHRASE
                 players = first
@@ -1614,7 +1658,7 @@ def play_hook(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int,
 
 # ---------------------------------------------------------------- the whole thing
 
-BEAT_FIRST = (1.5, 3.5, -4.0, -3.0)  # dB on drums, bass, chords, tune: in FERDYN's drop the instruments are 9 dB under the whole, beat and bass 5
+BEAT_FIRST = (1.5, 3.5, -4.0, -2.0)  # dB on drums, bass, chords, tune: in FERDYN's drop the instruments are 9 dB under the whole, beat and bass 5
 BAND_OVER = 5.0  # dB: how far everything else stands over the voice in a tropical drop she sings in (Kygo's Often: 8)
 WORDS_OVER = 1.5  # dB: how far the voice stands above everything else at 1-4 kHz, where words are understood
 

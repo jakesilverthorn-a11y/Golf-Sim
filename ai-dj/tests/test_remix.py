@@ -692,7 +692,10 @@ def test_every_style_has_line_ups_that_differ_and_answer_back():
             parts = remix._club_parts(g.layers, secs, [], g.form, remix.Palette(cast=i), name)
             at = lambda b: {l.name for l in parts if l.bars and b in l.bars}  # noqa: E731
             told = [b for b in range(16, 39) if {n for n in at(b) if n.endswith("answer")}]
-            assert len(told) >= 2 and min(told) >= 24, (name, c.name)  # the first eight bars are beat, bass and one tune
+            assert remix.locks(remix.Palette().rhythm) and not told, (name, c.name)  # one riff, everybody on it
+            loose = remix._club_parts(g.layers, secs, [], g.form, remix.Palette(cast=i, rhythm="X..X..X........."), name)
+            told = {b for l in loose if l.name.endswith("answer") for b in l.bars or [] if b < 40}
+            assert len(told) >= 2 and min(told) >= 24, (name, c.name)  # a sparse rhythm leaves room for a reply
             assert f"drop {c.drums[0]}" in at(25) and f"drop {c.drums[0]}" not in at(17) and f"drop {c.drums[0]}" in at(50), name
             assert at(23) & {"fill", "tom fill"}, name  # something rolls into the next eight
 
@@ -708,7 +711,18 @@ def test_a_song_gets_the_line_up_that_goes_with_it():
     assert casts.cast_of("tropical_house", 0) is None
 
 
-def test_the_tune_leaves_room_for_its_answer_and_changes_hands():
+def test_the_drop_is_one_riff_that_keeps_going():
+    chords = MAJ("Am") * 4
+    phrase = [[(k, 2, 69 + (k * (b + 1)) % 7) for k in range(0, 16, 2)] for b in range(4)]
+    for r in remix.RHYTHMS:
+        hops = tuple(i for i, c in enumerate(r) if c != ".")
+        a, b, c, turn = remix.riff_line(phrase, 9, "minor", chords, hops)
+        assert a == b == c != turn and [x[0] for x in a] == list(hops)  # said three times, then a turn
+        assert 2 <= len({x[2] for x in a}) <= 4  # a hook has few notes
+    assert remix.riff_line([[]] * 4, 9, "minor", chords, (0, 8)) == [[]] * 4
+
+
+def test_the_tune_never_stops_and_line_ups_differ():
     form = remix.Form(order=list(range(40)), sung=[False] * 40, sections=[remix.Section(0, 32, 3, kind="drop"), remix.Section(32, 40, 1, kind="ring")])
     a = Analysis(bpm=128, beats=np.arange(161) * 60 / 128, downbeat=0, key_root=9, mode="minor", chords=MAJ("Am") * 40)
     tune = {b: [(k, 2, 69 + k % 5) for k in range(0, 16, 2)] for b in range(40)}
@@ -716,7 +730,7 @@ def test_the_tune_leaves_room_for_its_answer_and_changes_hands():
     x = remix.play_hook(form, tune, a, 22050, n, "anthem", remix.Palette(), "edm")
     bar = 4 * 60 / 128 * 22050
     half = lambda b, h: float(np.sqrt(np.mean(x[:, int((b + h / 2 + 0.05) * bar) : int((b + h / 2 + 0.5) * bar)] ** 2)))  # noqa: E731
-    assert half(3, 1) < 0.35 * half(3, 0)  # stops halfway through bar four
+    assert half(3, 1) > 0.5 * half(3, 0)
     assert half(2, 1) > 0.5 * half(2, 0)
     assert 0.5 < half(9, 0) / half(1, 0) < 2.0  # the next player is about as loud
     other = remix.play_hook(form, tune, a, 22050, n, "anthem", remix.Palette(cast=1), "edm")
