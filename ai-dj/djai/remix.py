@@ -22,6 +22,7 @@ from scipy import signal
 
 from . import effects as fx
 from . import warp as wp
+from . import words as lyrics
 from .analysis import Chord, Analysis, retime
 from .audio import fit_length
 from .genres import ANTHEM, Genre
@@ -145,11 +146,12 @@ def plan_sections(stems: dict[str, np.ndarray], sr: int, a: Analysis, electronic
 
 
 def find_choruses(stems: dict[str, np.ndarray], sr: int, a: Analysis, n_bars: int, first_sung: int,
-                  sections: list[Section]) -> list[tuple[int, int]]:
+                  sections: list[Section], hook: np.ndarray | None = None) -> list[tuple[int, int]]:
     """Two places where the song sings its chorus, as (first bar, end), eight bars or more each.
 
     Loudness alone calls a full band's first verse a chorus. What makes a chorus is that the same words
     and tune come back, usually louder and higher than what is around them, and not straight away.
+    hook: how much of the song's hook every bar sings (words.hook), when the words are known.
     """
     import librosa
 
@@ -193,10 +195,14 @@ def find_choruses(stems: dict[str, np.ndarray], sr: int, a: Analysis, n_bars: in
     usual, spread = np.median(list(same.values())), np.std(list(same.values())) + 1e-6
     strong = {b: float(power[b : b + PHRASE].mean()) for b in starts}
 
+    h = np.zeros(n) if hook is None else np.resize(np.asarray(hook, dtype=float), n)
+    hooky = lambda b: float(h[b : b + PHRASE].mean())  # noqa: E731
+    begins = lambda b: float(h[b : b + 2].mean() - (h[max(0, b - 4) : b].mean() if b else 0.0))  # noqa: E731
+
     def worth(p, q):
         early = max(0, first_sung + PHRASE - p) / PHRASE  # a verse comes first
         late = max(0.0, p / n - 0.45)
-        return 0.5 * (same[p, q] - usual) / spread + 0.9 * (strong[p] + strong[q]) - 1.5 * early - 6.0 * late \
+        return 0.5 * (same[p, q] - usual) / spread + 0.9 * (strong[p] + strong[q]) + 2.0 * (hooky(p) + hooky(q)) - 1.5 * early - 6.0 * late \
             + (0.4 if (p - phase) % 4 == 0 else 0.0) + (0.2 if (q - p) % 4 == 0 else 0.0)
 
     p, q = max(same, key=lambda x: worth(*x))
@@ -209,6 +215,7 @@ def find_choruses(stems: dict[str, np.ndarray], sr: int, a: Analysis, n_bars: in
         before = float(np.mean([alike[a0 - k, b0 - k] for k in range(1, 5) if a0 >= k] or [usual]))
         step = np.mean([lean(b, 4) - lean(b - 4, 4) for b in (a0, b0)])
         return (same[a0, b0] - usual) / spread - 0.5 * (before - usual) / spread + 1.0 * step + 0.3 * strong[a0] + 0.3 * strong[b0] \
+            + 1.5 * (begins(a0) + begins(b0)) \
             + (0.4 if (a0 - phase) % 4 == 0 else 0.0) - 0.05 * abs(d)
 
     shift = max(range(-8, 6), key=edge)
@@ -1218,11 +1225,12 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
           semitones: float = 0.0, gains: dict[str, float] | None = None, intensity: float = 1.0, builds: bool = False,
           intro: int = 0, outro: int = 0, voice=None, overlay: bool = False,
           closeness: float = 0.75, timing: float = 0.85, fixed: frozenset = frozenset(), palette: Palette | None = None,
-          say=lambda m: None, notes: list[str] | None = None) -> tuple[np.ndarray, Analysis, list[Section]]:
+          title: str = "", say=lambda m: None, notes: list[str] | None = None) -> tuple[np.ndarray, Analysis, list[Section]]:
     """Returns (mix before mastering, analysis of the result, its sections). `voice` re-voices the vocal stem.
 
     overlay: no genre, just added parts - the original stays whole underneath.
     fixed: stems whose level the user set by hand; the arrangement leaves those alone.
+    title: the song's name, if known. Choruses tend to sing it.
     """
     notes = notes if notes is not None else []
     gains = {"vocals": 1.0, "drums": 1.0, "bass": 1.0, "other": 1.0, **(gains or {})}
@@ -1240,6 +1248,7 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
             say("nudging the singer's words onto the beat")
             notes.append(f"vocal timing: words moved {1000 * moved:.0f} ms on average to sit on the beat")
     sections, first_sung, n_bars = plan_sections(stems, sr, a, electronic)
+    natural = stems["vocals"]  # words are easier to make out before the voice is changed
     if voice is not None and gains["vocals"] > 0:
         stems["vocals"] = fit_length(voice(stems["vocals"], a), stems["vocals"].shape[1])
     loud_bars = sum(x.end - x.start for x in sections if x.level == 3)
@@ -1249,8 +1258,9 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     if intro or outro or club:
         hooks = {}
         if club:
-            say("finding the chorus: the part that comes back")
-            if len(found := find_choruses(stems, sr, a, n_bars, first_sung, sections)) == 2:
+            say("finding the chorus: listening for the words that come back")
+            hook = lyrics.hook(lyrics.listen(natural, sr, say), a.bars()[:n_bars], title)
+            if len(found := find_choruses(stems, sr, a, n_bars, first_sung, sections, hook)) == 2:
                 sections = mark_choruses(sections, found)
             say("finding the tune for the drop in the singer's own melody")
             hooks, melody = find_hooks(stems["vocals"], sr, a, sections)

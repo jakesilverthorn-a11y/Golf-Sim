@@ -171,6 +171,7 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
                 job["genre"] = genre.to_dict()
             mashup_path = songs.get(str(params.get("mashup_id") or ""), {}).get("path")
             opts = params_to_options(params, genre, load(mashup_path) if mashup_path else None)
+            opts.title = next((s["name"] for s in songs.values() if s["path"] == song_path), "")
             result = transform(load(song_path), opts=opts, progress=say)
             ext = params.get("format") if params.get("format") in ("mp3", "wav", "flac") else "mp3"
             name = f"{job_id}.{ext}"

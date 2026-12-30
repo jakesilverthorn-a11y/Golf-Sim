@@ -212,6 +212,7 @@ effects and feed them back with `--preset`.
 | `djai/genres.py` | the 45 genre presets and genre mash-ups |
 | `djai/pipeline.py` | remix types, effects list, and the whole chain |
 | `djai/claude.py` | how the app talks to Claude: time limits, form limits, plain errors |
+| `djai/words.py` | writes down the lyrics and finds the hook, so the drop follows the real chorus |
 | `djai/palette.py` | hears which instruments a song uses and chooses the drop's sounds and rhythm |
 | `djai/timing.py` | finds sung syllables and nudges them onto the beat |
 | `djai/producer.py` | AI producer: plain words to settings (Claude) |
@@ -227,7 +228,7 @@ effects and feed them back with `--preset`.
 
 Vocal splitting: UVR-MDX-NET Voc FT (Ultimate Vocal Remover project). Drum and bass splitting:
 KUIELab MDX-Net. Echo removal: Reverb HQ by FoxJoy. Beat tracking: [Beat This!](https://github.com/CPJKU/beat_this) (CPJKU), ONNX
-export from beat_this_cpp. Instrument recognition: [CED-tiny](https://huggingface.co/mispeech/ced-tiny) (Apache 2.0). Time-stretching: Rubber Band, through Spotify's Pedalboard (GPLv3).
+export from beat_this_cpp. Lyrics: [Whisper](https://huggingface.co/Systran/faster-whisper-base) through faster-whisper (MIT). Instrument recognition: [CED-tiny](https://huggingface.co/mispeech/ced-tiny) (Apache 2.0). Time-stretching: Rubber Band, through Spotify's Pedalboard (GPLv3).
 The models are downloaded from their publishers, not shipped with the app; check their terms, and
 Pedalboard's licence, before distributing or selling a packaged build.
 

@@ -98,6 +98,7 @@ def cmd_transform(args) -> None:
         stutter=args.stutter, tape_stop=args.tape_stop, reverse=args.reverse,
         ai_backend=args.ai, ai_mix=args.ai_mix, ai_prompt=args.ai_prompt, start=args.start, end=args.end,
     )
+    opts.title = os.path.basename(args.song)
     result = transform(y, opts=opts, progress=lambda m: print(f"  {m}", file=sys.stderr))
     save(out, result.audio, result.sr)
     print(json.dumps(result.summary(), indent=2))

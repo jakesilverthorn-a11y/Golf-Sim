@@ -140,6 +140,7 @@ def parse_effect(spec: str) -> tuple[str, float]:
 class TransformOptions:
     genre: Genre | None = None
     mode: str = "none"  # remix type, see MODES
+    title: str = ""  # the song's name or file name; helps to find the chorus
     bpm: float | None = None  # exact target tempo
     tempo: float | None = None  # tempo multiplier, e.g. 1.1 = 10% faster (pitch stays)
     semitones: float = 0.0  # key change (tempo stays)
@@ -393,7 +394,8 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
             stems, sr, current, style, parts, rate=rate, beat_mult=beat_mult, semitones=semitones - off / 100, gains=gains,
             intensity=intensity if style is g else 1.0, builds=builds, intro=intro, outro=outro,
             voice=revoice if voice_opts else None, overlay=style is not g,
-            closeness=min(1.0, max(0.0, opts.closeness)), timing=min(1.0, max(0.0, opts.timing)), fixed=frozenset(by_hand), palette=colours, say=say, notes=notes)
+            closeness=min(1.0, max(0.0, opts.closeness)), timing=min(1.0, max(0.0, opts.timing)), fixed=frozenset(by_hand), palette=colours,
+            title=opts.title, say=say, notes=notes)
         if any(x.kind == "drop" for x in plan):
             club = True
             notes.append("dance form: quiet verse, lifted chorus, build, drop, twice; bridge and repeats left out")

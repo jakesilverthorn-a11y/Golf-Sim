@@ -439,8 +439,8 @@ def test_drop_ends_on_a_hit():
     assert {"clubkick", "bass"} <= at(23) and {"impact", "crash", "sub", "supersaw"} <= at(24) and "clubkick" not in at(24)
 
 
-def test_chorus_is_the_part_that_comes_back_not_the_loud_part():
-    """A band at one level throughout; only the tune says which part is the chorus."""
+def _choruses(parts, hook=None):
+    """Eight bars per part, sung to the tune of that number (None: not sung), over a band at one level."""
     sr, bar = 22050, 2.0
     t = np.arange(int(bar / 8 * sr)) / sr
     rng = np.random.default_rng(3)
@@ -450,7 +450,6 @@ def test_chorus_is_the_part_that_comes_back_not_the_loud_part():
         tone = lambda m: sum(np.sin(2 * np.pi * 440 * 2 ** ((m - 69) / 12) * h * t) / h for h in (1, 2, 3)) * np.exp(-3 * t)  # noqa: E731
         return np.concatenate([tone(m) for m in notes])
 
-    parts = [None, 1, 2, 9, 3, 4, 9, 5]  # intro, verse, verse, CHORUS, verse, verse, CHORUS, outro
     voice = np.concatenate([np.zeros(int(bar * 8 * sr)) if p is None else sing(p) for p in parts]) * 0.2
     n = len(voice)
     band = 0.1 * rng.standard_normal(n)
@@ -458,11 +457,23 @@ def test_chorus_is_the_part_that_comes_back_not_the_loud_part():
     beats = np.arange(64 * 4 + 1) * bar / 4
     a = Analysis(bpm=120.0, beats=beats, downbeat=0, key_root=0, mode="major", chords=[Chord(0, "maj")] * 64, duration=n / sr)
     sections, first, bars = remix.plan_sections(stems, sr, a, True)
-    found = remix.find_choruses(stems, sr, a, bars, first, sections)
+    return sections, remix.find_choruses(stems, sr, a, bars, first, sections, hook)
+
+
+def test_chorus_is_the_part_that_comes_back_not_the_loud_part():
+    # intro, verse, verse, CHORUS, verse, verse, CHORUS, outro: only the tune says which part is the chorus
+    sections, found = _choruses([None, 1, 2, 9, 3, 4, 9, 5])
     assert [lo for lo, _ in found] == [24, 48]
     marked = remix.mark_choruses(sections, found)
     assert all((s.level == 3) == any(lo <= s.start < hi for lo, hi in found) for s in marked)
     assert marked[0].start == sections[0].start and all(x.end == y.start for x, y in zip(marked, marked[1:]))
+
+
+def test_the_words_tell_a_chorus_from_a_verse_that_also_comes_back():
+    parts = [None, 1, 9, 2, 3, 1, 9, 5]  # the verse before the chorus returns note for note as well
+    hook = np.zeros(64)
+    hook[16:24] = hook[48:56] = 1.0
+    assert [lo for lo, _ in _choruses(parts, hook)[1]] == [16, 48]
 
 
 def test_a_short_chorus_still_gets_a_full_build():

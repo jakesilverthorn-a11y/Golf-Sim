@@ -1,5 +1,7 @@
 # AI DJ roadmap
 
+**The goal:** remixes that stand up next to a professional DJ's.
+
 Newest listener feedback goes first: it outranks everything below it.
 
 ## Waiting to hear back
@@ -12,7 +14,10 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## Next
 
-0. **Chorus starts.** Still a few seconds off on some songs (soul, indie). Words would settle it.
+0. **Chorus starts.** The lyrics now help, but it is not solved: of 6 starts in 3 unseen songs, 4 are right (2 by sound
+   alone). Rock, soul and songs whose hook is one closing line still miss by a few bars. Judge changes on songs
+   that were not used to tune them: a version that scored 10 of 12 on familiar songs gained nothing on new ones.
+   Listening for the words adds 10-30 s to a remix; keep them with the saved stems.
 1. **Preview.** Hear about 30 seconds around the first drop before waiting for the whole remix.
 2. **Progress and Cancel** for a remix, with time left.
 3. **Beat feel in dance verses.** Beats are heard 30-50 ms late against the grid in EDM and
@@ -23,6 +28,7 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## Done
 
+- The chorus is found by its words: lines that come back, and the song's title.
 - Drops matched to the song: instruments, rhythm, tuning.
 - Fast songs keep one speed: passages the beat detector counted in half time used to play twice as fast.
 - Voice joins between sung lines ("this is much better"); each drop ends on a hit.
