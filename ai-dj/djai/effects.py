@@ -32,7 +32,8 @@ def _rubberband(y: np.ndarray, sr: int, rate: float, semitones: float, formant: 
         src, dst = os.path.join(tmp, "in.wav"), os.path.join(tmp, "out.wav")
         sf.write(src, y.T, sr, subtype="FLOAT")
         filt = (f"rubberband=tempo={rate:.6f}:pitch={2 ** (semitones / 12):.6f}"
-                f":transients={transients}:formant={formant}:pitchq=quality")
+                f":transients={transients}:formant={formant}:pitchq=quality"
+                ":channels=together")  # ears stretched apart drift apart: a singer in the middle ends up everywhere
         run_ffmpeg(["-y", "-loglevel", "error", "-i", src, "-af", filt, dst])
         out, _ = sf.read(dst, dtype="float32", always_2d=True)
         return as_stereo(out.T)

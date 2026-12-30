@@ -253,7 +253,9 @@ def whisper(vocals: np.ndarray, sr: int) -> np.ndarray:
     for c in range(2):
         V = _stft_pair(vocals[c])
         env = _envelope(np.abs(V), bins=18)
-        phase = np.exp(2j * np.pi * rng.random(V.shape))
+        if c == 0:
+            breath = rng.random(V.shape)  # one breath, heard by both ears with small differences: close, not all around
+        phase = np.exp(2j * np.pi * (breath + 0.1 * (rng.random(V.shape) - 0.5)))
         out.append(librosa.istft(env * phase, hop_length=512, length=vocals.shape[1]))
     y = fx.highpass(np.stack(out).astype(np.float32), sr, 350)
     return y

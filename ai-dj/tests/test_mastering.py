@@ -1,6 +1,7 @@
 """Finishing a dance remix: loudness judged on the drops, tone steered towards club records, clean peaks."""
 
 import numpy as np
+import pytest
 
 from djai import effects as fx
 
@@ -46,3 +47,23 @@ def test_cymbals_are_wide_and_lose_nothing_in_mono():
         assert np.allclose(x.mean(axis=0), one * 0.7071, atol=1e-5)
         side = (x[0] - x[1]) / 2
         assert -10 < 10 * np.log10(np.mean(side**2) / np.mean(x.mean(axis=0) ** 2)) < 0
+
+
+@pytest.mark.parametrize("change", [dict(rate=1.2), dict(semitones=2, formant=0, smooth=True), dict(semitones=-4, formant=-2, smooth=True)])
+def test_a_singer_in_the_middle_stays_in_the_middle(change):
+    sr = 44100
+    t = np.arange(4 * sr) / sr
+    tone = sum(np.sin(2 * np.pi * 220 * h * t + 0.4 * np.sin(2 * np.pi * 5 * t)) / h for h in range(1, 8)) * (0.6 + 0.4 * np.sin(2 * np.pi * 2 * t))
+    room = np.random.default_rng(0).standard_normal(len(t))
+    voice = (0.1 * np.stack([tone + 0.05 * room, tone - 0.05 * room])).astype(np.float32)
+    x = fx.stretch_and_shift(voice, sr, **change)
+    assert 10 * np.log10(np.mean((x[0] - x[1]) ** 2) / np.mean((x[0] + x[1]) ** 2)) < -15
+
+
+def test_a_whisper_is_close_not_all_around():
+    from djai.voice import whisper
+
+    sr = 22050
+    tone = 0.2 * np.sin(2 * np.pi * 600 * np.arange(2 * sr) / sr).astype(np.float32)
+    x = whisper(np.stack([tone, tone]), sr)
+    assert 10 * np.log10(np.mean((x[0] - x[1]) ** 2) / np.mean((x[0] + x[1]) ** 2)) < -6
