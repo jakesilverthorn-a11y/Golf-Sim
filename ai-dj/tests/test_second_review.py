@@ -143,3 +143,20 @@ def test_the_producers_vocal_level_reaches_the_slider():
             "stems": {"vocals": None, "drums": None, "bass": None, "other": None}, "add": [], "effects": [], "builds": False, "intro_bars": 0, "outro_bars": 0}))
 
     assert plan(0)["stems"]["vocals"] == 0 and "vocals" not in plan(1)["stems"]
+
+
+def test_choosing_demucs_is_not_answered_with_the_other_splitters_work(tmp_path, monkeypatch):
+    from djai import stems
+
+    monkeypatch.setattr(settings, "config_dir", lambda: tmp_path)
+    y = np.random.default_rng(1).uniform(-0.3, 0.3, (2, SR)).astype(np.float32)
+    parts = lambda k: {n: y * k for n in stems.STEMS}  # noqa: E731
+    stems._CACHE.clear()
+    monkeypatch.setattr(models, "runtime_available", lambda: True)
+    monkeypatch.setattr(stems, "_separate_neural", lambda *a: parts(0.5))
+    monkeypatch.setattr(stems, "_separate_demucs", lambda *a: parts(0.1))
+    stems.separate(y, SR)  # as when the song is loaded
+    assert np.allclose(stems.separate(y, SR, "demucs")["vocals"], 0.1 * y, atol=1e-3)
+    stems._CACHE.clear()
+    monkeypatch.setattr(stems, "_separate_neural", lambda *a: 1 / 0)
+    assert np.allclose(stems.separate(y, SR)["vocals"], 0.5 * y, atol=1e-3)  # and the usual one is still remembered

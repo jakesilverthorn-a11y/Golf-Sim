@@ -26,7 +26,7 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## Done
 
-- Two reviews of all the code (December 2026): 32 faults fixed, each with a test or a check in the browser.
+- Two reviews of all the code (December 2026): 32 faults fixed, checked with tests or in the browser.
 - Bass is gone from every style's build, and the bass and treble controls work on dance remixes.
 - "Late" beats in dance verses were the detector guessing at soft sounds: hits land within 10 ms of the grid.
 - Pitched voices and plain speed changes keep the singer in the middle (she used to be smeared to the sides).
