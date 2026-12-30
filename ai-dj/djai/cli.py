@@ -88,7 +88,7 @@ def cmd_transform(args) -> None:
     if len(eq) != 3:
         raise SystemExit("--eq expects low,mid,high in dB, e.g. 3,0,-2")
     opts = TransformOptions(
-        genre=genre, mode=args.mode, bpm=args.bpm, tempo=args.tempo, semitones=args.pitch, varispeed=args.varispeed,
+        genre=genre, mode=args.mode, bpm=args.bpm, tempo=args.tempo, semitones=args.pitch, auto_key=not args.keep_key and not args.pitch, varispeed=args.varispeed,
         drums_from=args.drums_from, instruments_from=args.instruments_from, intensity=args.intensity, closeness=args.closeness, timing=args.timing, drop_sound=args.drop_sound, take=args.take, chorus=times(args.chorus),
         swing=args.swing, builds=args.builds, voice=voice, stems=_pairs(args.stem, "stem"), separation=args.separation,
         add=[parse_layer(s) for s in args.add], remove_drums=args.no_drums,
@@ -166,6 +166,7 @@ def main(argv=None) -> None:
     speed.add_argument("--bpm", type=float, help="exact target tempo")
     speed.add_argument("--tempo", type=float, help="tempo multiplier: 1.2 = 20%% faster, 0.8 = slower")
     t.add_argument("--pitch", type=float, default=0.0, help="change key by N semitones (+/-)")
+    t.add_argument("--keep-key", action="store_true", help="stay in the song's own key; otherwise a new speed moves singer and band up or down a little")
     t.add_argument("--add", action="append", default=[], metavar="INSTRUMENT[:PATTERN[:NOTES]]",
                    help="layer in an instrument, e.g. --add banjo --add kick:X...X...X...X...")
     t.add_argument("--no-drums", action="store_true", help="strip the song's own drums")

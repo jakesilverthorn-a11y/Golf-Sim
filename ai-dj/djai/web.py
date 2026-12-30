@@ -456,7 +456,7 @@ def params_to_options(params: dict, genre: genre_lib.Genre | None = None, mashup
     builds = params.get("builds")
     return TransformOptions(
         genre=genre, mode=params.get("mode") or "none",
-        bpm=_num(params, "bpm"), beat=_num(params, "beat"), tempo=_num(params, "tempo"), semitones=_num(params, "pitch", 0.0),
+        bpm=_num(params, "bpm"), beat=_num(params, "beat"), tempo=_num(params, "tempo"), semitones=_num(params, "pitch", 0.0), auto_key=params.get("auto_key") is not False,
         varispeed=_num(params, "varispeed", 0.0),
         drums_from=params.get("drums_from") or None, instruments_from=params.get("instruments_from") or None,
         layers=layers, add=[_layer(s) for s in params.get("add", [])], intensity=_num(params, "intensity", 1.0),

@@ -77,3 +77,11 @@ def test_tropical_moves_a_slow_song_on_instead_of_dragging_it():
     rate, mult = rate_for(133.8, g)  # a song of 67, counted double
     assert mult == 0.5 and 133.8 * mult * rate == pytest.approx(80, abs=0.5)
     assert rate_for(116, g)[1] == 1.0 and 98 <= 116 * rate_for(116, g)[0] <= 108
+
+
+def test_the_key_follows_the_speed_a_little():
+    from djai.pipeline import natural_key
+    for root in range(12):
+        assert natural_key(1.0, root) == natural_key(1.04, root) == natural_key(0.97, root) == 0
+        assert 0 <= natural_key(1.12, root) <= 1 and natural_key(1.2, root) in (1, 2) and natural_key(1.35, root) == 2
+        assert -1 <= natural_key(0.89, root) <= 0 and natural_key(0.8, root) in (-1, -2)

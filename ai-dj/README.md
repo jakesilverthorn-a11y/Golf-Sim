@@ -55,7 +55,7 @@ combination, and click **Use these settings** on any result to go back to it.
    those play along quietly behind the style's own, with a second one joining for the last drop.
    Which of a style's rhythms is used comes from how the chorus is sung, and recordings that are slightly sharp or flat are moved into tune
    with the new parts. *Drop sound* in the app (`--drop-sound`) puts an instrument of your choice in front. Every dance style
-   has three line-ups for its drop; the song's own instruments decide, and *Drop line-up* (`--take 1`, `--take 2`) or
+   has three line-ups for its drop; the song's own instruments, tune and groove decide and adapt them, and *Drop line-up* (`--take 1`, `--take 2`) or
    *Other drop instruments* under a finished remix gives you another.
    Tropical house has its own form, taken from published breakdowns of Kygo's songs: slowed to about
    103 BPM, piano and strings under the voice, chords and bass bouncing together on every third
@@ -149,6 +149,7 @@ djai transform song.mp3 -g country                 # -> song_country.wav
 djai transform song.mp3 -g edm -o song_edm.mp3
 djai transform song.mp3 --tempo 1.15               # 15% faster, same pitch
 djai transform song.mp3 --bpm 128 --pitch -2       # exact tempo, down a whole step
+djai transform song.mp3 --genre house --keep-key    # otherwise the key moves a little with a new speed
 djai transform song.mp3 --add banjo --add tambourine
 djai transform song.mp3 --add "kick:X...X...X...X..." --add "bass:x.x.x.x.x.x.x.x.:R8"
 djai transform song.mp3 -g lofi --fx reverb=0.4,echo --start 30 --end 90

@@ -114,9 +114,10 @@ def test_dance_remix_climbs_from_a_bare_verse_to_the_drop(song40):
     bars = final.bars()
     kinds = [s.kind for s in secs]
     assert kinds == ["intro", "verse", "lift", "build", "drop", "intro", "lift", "build", "drop", "end", "ring"]  # eight bars before the second chorus: all lift
-    loud = {k: _loud(mix, bars, s.start, s.end) for k, s in zip(kinds[:5], secs)}
+    each = remix.loudness_of_bars(mix, SR, bars)  # as ears weigh it: a build has no bass, and is not quieter for that
+    loud = {k: float(np.median(each[s.start : s.end])) for k, s in zip(kinds[:5], secs)}
     assert loud["verse"] < loud["lift"] < loud["build"] < loud["drop"]
-    assert loud["drop"] - loud["verse"] > 7
+    assert 4 < loud["drop"] - loud["verse"] < 9  # a climb, not a cliff
 
 
 def test_verses_have_no_drums_and_choruses_no_kick():
@@ -749,3 +750,42 @@ def test_slow_tropical_gets_to_the_drop_in_a_minute_and_the_last_one_is_sung():
     assert form.sung[drops[1].start : drops[1].end] == [False] * 8 + [True] * 8  # Kygo's last drops carry her whole chorus
     tail = form.order[drops[1].start + 8 : drops[1].end]
     assert tail == list(range(tail[0], tail[0] + 8))
+
+
+def test_loudness_runs_in_one_line_without_leaps_or_holes():
+    sr, S = 22050, remix.Section
+    secs = [S(0, 8, 1, kind="intro"), S(8, 16, 1, kind="verse"), S(16, 24, 2, kind="lift"), S(24, 32, 2, True, "build"), S(32, 48, 3, kind="drop"),
+            S(48, 52, 1, kind="intro"), S(52, 60, 1, kind="verse")]
+    bars = [np.linspace(b, b + 1, 5) for b in range(60)]
+    level = np.array([-19] * 7 + [-5] + [-11] * 8 + [-5] * 8 + [-3] * 7 + [-6] + [-2] * 8 + [0] * 8 + [-8, -20, -19, -10] + [-11] * 8, dtype=float)
+    x = np.random.default_rng(1).standard_normal((2, 60 * sr)).astype(np.float32) * np.repeat(10 ** (level / 20) * 0.1, sr).astype(np.float32)
+    got = remix.loudness_of_bars(remix._flow(x, secs, bars, sr, remix.PATH), sr, bars)
+    got -= np.median(got[32:48])
+    step = np.abs(np.diff(got))
+    assert step.max() < 6.5 and np.sort(step)[-4] < 4  # only the drop itself is a real step
+    assert got[:8].max() - got[:8].min() < 6 and got[48:52].min() > -9.5  # the singer's pick-up no longer jumps out; no hole after the drop
+    assert got[:32].min() > -14 and got[8:31].max() < -1
+
+
+def test_a_line_up_is_made_to_fit_the_song():
+    from djai import casts
+    from djai.casts import CASTS, FAMILY, Song, leans, tailor
+    straight, loose = tuple([1, .1, .3, .1] * 4), tuple([1, .2, .3, 1, .2, .2, 1, .2] * 2)
+    for name, some in CASTS.items():
+        d = remix.DROPS[name]
+        home = {d.body[0], d.last[0], *(x[0] for x in (*d.lead, *d.more))}
+        native = {FAMILY[x] for x in home if x in FAMILY}
+        for c in some:
+            for heard in ((), (("electric guitar", 0.4),), (("brass", 0.3), ("strings", 0.2))):
+                song = Song(heard, 0.6, 0.4, loose)
+                made, guest = tailor(c, song, name, home, d.rhythms[0])
+                there = {FAMILY[x] for x in (*(y[0] for y in (*made.lead, *made.other)), made.answer[0]) if x in FAMILY}
+                foreign = {f for f in there - native if not song.plays(f)}
+                assert len(foreign) <= 1, (name, c.name, foreign)  # one guest, no zoo
+                assert made.lead[0][0] != made.other[0][0]
+            beat = [float(x != ".") for x in d.rhythms[0]]
+            assert leans(tailor(c, Song((), 0.5, 0.5, loose), name, home, d.rhythms[0])[0].drums[1], loose, beat) >= leans(c.drums[1], loose, beat)
+    assert Song(groove=loose).loose and not Song(groove=straight).loose
+    a, b = (casts.pick("edm", None, None, 0, 0, Song(((x, 0.4),), 0.6, 0.4, straight)) for x in ("brass", "strings"))
+    assert "brass" in CASTS["edm"][a].suits and "strings" in CASTS["edm"][b].suits
+    assert {casts.pick("edm", None, None, 0, t, Song((), 0.6, 0.4, straight)) for t in range(3)} == {0, 1, 2}

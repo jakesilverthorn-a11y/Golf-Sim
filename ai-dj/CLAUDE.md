@@ -34,6 +34,12 @@ djai transform song.mp3 -g avicii -o out.mp3
 - Who plays a drop is in `casts.py`: a lead for eight bars, another for the next eight, then both; somebody who answers
   where the tune leaves room (`Drop.says`, `room_for_answer`), percussion and fills. Bars 5-8 of every eight are a twist on
   bars 1-4, never a copy. Measured on 65 drops: a bar is 0.41 alike to the one four later; one lead over one chord sound was 0.8+.
+- Instruments must belong: `casts.pick` scores line-ups on what the recognizer hears, how held the tune is and how bright the band;
+  `casts.tailor` lets in at most one family the song or style does not have (others get a synth, `STAND_IN`), `_introduce` plays it
+  softly before the drop, and riff, answers and percussion take the pattern closest to the song's own groove (`groove_of`, `leans`).
+- Loudness: `_flow` holds every bar to `PATH`. The user found drops 10-11 dB over the verses, a 14 dB leap at her pick-up and a hole
+  after the drop hard to listen to; finished remixes have their typical moment 2-3 dB under the top (Gervais 5). Do not widen it again.
+- Key: `natural_key` moves singer and band a semitone or two with a new speed (app and CLI; off with `--keep-key` or a key shift).
 - The busier the drop, the more it covers the voice: `_clear_the_words` measures every sung bar and moves the instruments
   aside at 1-4 kHz. Check a new line-up by separating the render again and comparing the voice with the band.
 - Acoustic instruments are recordings (`sampler.py`); generated imitations of brass, guitar, banjo and sax scored near 0 with

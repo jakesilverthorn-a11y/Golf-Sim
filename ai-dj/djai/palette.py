@@ -10,6 +10,7 @@ import librosa
 import numpy as np
 
 from . import models
+from .casts import Cast, cast_of
 from .instruments import render_note
 
 # Lines of the instrument recognizer (CED-tiny, AudioSet's 527 sounds) that speak for each family.
@@ -70,6 +71,10 @@ class Palette:
     voiced: bool = True  # False: the style's own sounds and first rhythm, whatever the song
     cast: int = 0  # which of the style's line-ups plays the drop, see casts.pick
     take: int = 0  # how many line-ups further round than the one that suits the song
+    heard: tuple[tuple[str, float], ...] = ()  # everything the recognizer said about the song
+    made: Cast | None = None  # that line-up made to fit this song, see casts.tailor
+    guest: str | None = None  # the instrument of it to introduce before the drop
+    riff: str = ""  # the tune's rhythm in the drop, "" for the style's own
     front: bool = False  # True: asked for by name, so it leads the drop instead of colouring it
 
     @property
@@ -79,6 +84,9 @@ class Palette:
     @property
     def joins(self) -> Kit | None:
         return KITS.get(self.second)
+
+    def band(self, genre: str) -> Cast | None:
+        return self.made or cast_of(genre, self.cast)
 
     def describe(self) -> str:
         return f"{self.main} {'up front' if self.front else 'behind the style'}" + (f", {self.second} joining for the last drop" if self.second else "")
@@ -142,8 +150,9 @@ def tuning(y: np.ndarray, sr: int) -> float:
     return float(100 * np.angle(z) / (2 * np.pi)) if abs(z) > 0.6 else 0.0
 
 
-def pick_rhythm(tune: list[list[tuple]], choices: tuple[str, ...] = RHYTHMS) -> str:
-    """The drop rhythm closest to how the chorus is sung. tune: bars of (step, steps long, midi)."""
+def pick_rhythm(tune: list[list[tuple]], choices: tuple[str, ...] = RHYTHMS, groove: tuple[float, ...] = ()) -> str:
+    """The drop rhythm closest to how the chorus is sung, and to the recording's own groove if that is given.
+    tune: bars of (step, steps long, midi)."""
     weight = np.zeros(16)
     for bar in tune:
         for at, length, _ in bar:
@@ -151,6 +160,8 @@ def pick_rhythm(tune: list[list[tuple]], choices: tuple[str, ...] = RHYTHMS) -> 
     if not weight.any():
         return choices[0]
     weight /= weight.sum()
+    if len(groove) == 16 and sum(groove) > 0:
+        weight = 0.65 * weight + 0.35 * np.array(groove) / sum(groove)
 
     def fit(r: str) -> float:
         on = np.array([c != "." for c in r])

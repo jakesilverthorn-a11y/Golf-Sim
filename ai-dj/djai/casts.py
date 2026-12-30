@@ -3,7 +3,10 @@ few bars (in 65 drops of two DJ sets a bar is only 0.41 alike to the one four ba
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import lru_cache
+
+import numpy as np
 
 GUITARS, KEYS = ("acoustic guitar", "electric guitar", "slide guitar", "banjo"), ("piano", "electric piano", "organ")
 
@@ -142,14 +145,146 @@ CASTS: dict[str, tuple[Cast, ...]] = {
 }
 
 
-def pick(genre: str, main: str | None, second: str | None, song: int, take: int = 0) -> int:
-    """Which line-up suits a song: the one that goes with its instruments, or one of them by the song's own number,
-    so that a song always gets the same. take: how many steps further round, for somebody who wants another."""
+# Which family of instruments a sound belongs to. What is missing here is a synth, a piano, an organ: at home in any dance record.
+FAMILY = {x: f for f, some in {
+    "guitar": ("guitar", "strum", "banjo", "slide", "power", "funk"), "strings": ("strings", "fiddle", "orchhit", "choir"),
+    "brass": ("brass", "trumpet", "horn", "sax"), "flute": ("flute", "panflute", "harmonica"),
+    "bells": ("bell", "marimba", "kalimba", "vibes", "steelpan")}.items() for x in some}
+KIN = {"acoustic guitar": "guitar", "electric guitar": "guitar", "slide guitar": "guitar", "banjo": "guitar"}  # as the recognizer calls them
+STAND_IN = {"trumpet": "softlead", "brass": "supersaw", "horn": "anthem", "sax": "softlead", "strings": "anthem", "fiddle": "softlead", "orchhit": "stab",
+            "choir": "pad", "flute": "softlead", "harmonica": "softlead", "guitar": "pluck", "banjo": "pluck", "slide": "softlead", "strum": "supersaw",
+            "power": "lead", "funk": "stab", "bell": "pluck", "marimba": "pluck", "kalimba": "pluck", "vibes": "pluck", "steelpan": "pluck"}
+SPOKEN = {"anthem": "wide saws", "supersaw": "saws", "softlead": "a soft synth", "lead": "a synth lead", "pluck": "plucked synths", "talk": "a talk-box", "chip": "chip sounds",
+          "stab": "stabs", "growl": "growls", "acid": "acid", "hoover": "a hoover", "guitar": "guitar", "slide": "slide guitar", "strum": "strummed guitar", "power": "power chords",
+          "funk": "funk guitar", "horn": "horns", "trumpet": "trumpets", "brass": "brass", "bell": "bells", "orchhit": "orchestra hits", "rhodes": "electric piano", "pad": "a pad", "steelpan": "steel drums"}
+LATIN = ("conga", "bongo", "timbale", "agogo", "cowbell")
+LATIN_HOMES = ("house", "tech_house", "jersey_club", "ukgarage", "dnb")
+SHAKES = ("x.xxx.xxx.xxx.xx", "..x...x...x...x.", "x..x..x...x..x..", "..x..x.x..x..xx.", "x.x.x.x.x.x.x.xx", "..xx..x...xx..x.")
+HEARD = 0.05  # the recognizer's score above which a family counts as playing in the song
+
+
+@dataclass(frozen=True)
+class Song:
+    """What a song is like, as far as choosing a band for it goes."""
+    heard: tuple[tuple[str, float], ...] = ()  # recognizer's families and scores
+    sustain: float = 0.5  # 0: the tune is all short notes, 1: long ones
+    bright: float = 0.5  # its band, 0 dull to 1 bright
+    groove: tuple[float, ...] = ()  # how hard the recording leans on each 16th of a bar, 0 to 1
+
+    def plays(self, family: str) -> float:
+        return max((v for k, v in self.heard if KIN.get(k, k) == family), default=0.0)
+
+    @property
+    def loose(self) -> bool:
+        """Whether the groove leans off the beat."""
+        g = np.array(self.groove or [0.0] * 16)
+        return bool(g.any() and (g[1::2].mean() + g[2::4].mean()) / 2 > 0.75 * g[::4].mean())
+
+
+@lru_cache(maxsize=None)
+def nature(sound: str) -> tuple[float, float]:
+    """(how much of a note is left after a third of a second, how bright it is), both 0 to 1."""
+    from .instruments import render_note
+    x = render_note(sound, 22050, (440.0,), 0.5).mean(axis=0)
+    x = np.pad(x, (0, max(0, 11025 - len(x))))
+    loud = lambda p, q: float(np.sqrt(np.mean(x[int(p * 22050) : int(q * 22050)] ** 2))) + 1e-9  # noqa: E731
+    return float(np.clip(loud(0.3, 0.42) / loud(0.02, 0.14), 0, 1)), brightness(x, 22050)
+
+
+def brightness(x: np.ndarray, sr: int) -> float:
+    power = np.abs(np.fft.rfft(x)) ** 2
+    f = np.fft.rfftfreq(len(x), 1 / sr)
+    on = (f > 150) & (f < 9000)
+    middle = 2 ** (float((power[on] * np.log2(f[on])).sum()) / (float(power[on].sum()) + 1e-12))
+    return float(np.clip(np.log2(max(middle, 1) / 300) / 3, 0, 1))
+
+
+def groove_of(y: np.ndarray, sr: int, bars: list[np.ndarray]) -> tuple[float, ...]:
+    """How hard a recording leans on each 16th of its bars."""
+    import librosa
+    o = librosa.onset.onset_strength(y=librosa.resample(y, orig_sr=sr, target_sr=22050), sr=22050, hop_length=128)
+    out = np.zeros(16)
+    for b in bars:
+        at = np.interp(np.arange(16) / 4, np.arange(len(b)), b) * 22050 / 128
+        out += [o[max(0, int(i) - 2) : int(i) + 5].max(initial=0.0) for i in at]
+    out -= out.min()
+    return tuple(np.round(out / out.max(), 3)) if out.max() > 0 else ()
+
+
+def leans(pattern: str, *profiles) -> float:
+    """How well a pattern lands where the given profiles (16 numbers each) do. 0: no better than chance."""
+    on = np.array([c not in ".-" for c in (pattern * 16)[:16]])
+    if on.all() or not on.any():
+        return 0.0
+    got = [np.array(p, dtype=float) for p in profiles if len(p) == 16 and max(p) > min(p)]
+    return float(np.mean([(p[on].mean() - p[~on].mean()) / p.std() for p in got])) if got else 0.0
+
+
+def pick(genre: str, main: str | None, second: str | None, song: int, take: int = 0, like: Song | None = None) -> int:
+    """Which line-up suits a song. With `like`, the one closest to how it sounds; otherwise the one that goes with its
+    instruments, or one of them by the song's own number, so that a song always gets the same.
+    take: how many steps further round, for somebody who wants another."""
     casts = CASTS.get(genre)
     if not casts:
         return 0
+    if like:
+        order = sorted(range(len(casts)), key=lambda i: -suits(casts[i], like, genre) - 0.1 * ((song >> i) & 1))
+        return order[take % len(order)]
     first = next((i for x in (main, second) if x for i, c in enumerate(casts) if x in c.suits), song % len(casts))
     return (first + take) % len(casts)
+
+
+def suits(cast: Cast, song: Song, genre: str = "") -> float:
+    """How well a line-up goes with a song: does it have these instruments, and are they as smooth, as bright?"""
+    total = 0.0
+    for sounds, weight in ((cast.lead, 1.0), (cast.other, 0.7), ((cast.answer,), 0.5)):
+        x = sounds[0][0]
+        family = FAMILY.get(x)
+        total += weight * (min(1.0, song.plays(family) / 0.15) if family else 0.25)
+        held, bright = nature(x)
+        total -= weight * (0.8 * abs(held - song.sustain) + 0.5 * abs(bright - song.bright))
+    return total + 0.3 * any(v >= HEARD and k in cast.suits for k, v in song.heard)
+
+
+def tailor(cast: Cast, song: Song, genre: str, home: set[str], rhythm: str) -> tuple[Cast, str | None]:
+    """The line-up as this song gets it, and its guest. One family the song does not have may visit, the one closest to it;
+    everybody else's part goes to a synth. Who answers and who shakes does so on the song's own rhythm.
+    home: sounds that belong to the style itself."""
+    native = {FAMILY[x] for x in home if x in FAMILY}
+    mine = lambda x: x not in FAMILY or FAMILY[x] in native or song.plays(FAMILY[x]) >= HEARD  # noqa: E731
+    everyone = [x[0] for x in (*cast.lead, *cast.other)] + [cast.answer[0]] + ([cast.body[0]] if cast.body else [])
+    here = [x for x in everyone if x in FAMILY and mine(x)]
+    far = lambda x: abs(nature(x)[0] - song.sustain) + 0.6 * abs(nature(x)[1] - song.bright) + 0.15 * everyone.index(x)  # noqa: E731
+    visitors = [x for x in everyone if not mine(x)]
+    guest = min(visitors, key=far) if visitors and not here else None
+    family = FAMILY.get(guest)
+    stays = lambda x: x if mine(x) or FAMILY[x] == family else STAND_IN[x]  # noqa: E731
+
+    def group(part: tuple) -> tuple:
+        out: dict = {}
+        for x, up, gain in part:
+            out[(stays(x), up)] = max(gain, out.get((stays(x), up), 0.0))
+        return tuple((x, up, gain) for (x, up), gain in out.items())
+    lead, other = group(cast.lead), group(cast.other)
+    if other[0][:2] == lead[0][:2]:  # somebody else has to take over
+        other = (("anthem" if lead[0][0] != "anthem" else "softlead", 0, 1.0), *other[1:])
+    sound, pattern, notes, octave, length = cast.answer
+    beat = [float(c != ".") for c in rhythm]
+    if pattern.count(".") >= 8:
+        pattern = max((pattern, rhythm, pattern[-2:] + pattern[:-2]), key=lambda p: leans(p, song.groove, beat))
+    perc, shake = cast.drums
+    if perc in LATIN and genre not in LATIN_HOMES:
+        perc = "conga" if song.loose else "tambourine"
+    elif perc in ("timbale", "agogo", "cowbell") and genre not in ("tech_house", "jersey_club"):
+        perc = "conga"
+    if song.groove:
+        shake = max((shake, *SHAKES), key=lambda p: leans(p, song.groove, beat))
+    fill = cast.fill if cast.fill[0] not in LATIN or genre in LATIN_HOMES else ("tom", cast.fill[1])
+    said = [SPOKEN.get(x, x) for x in (lead[0][0], other[0][0], stays(sound))]
+    name = f"{said[0]}, then {said[1]}" + (f", {said[2]} answering" if said[2] not in said[:2] else "")
+    shown = guest or next((x[0] for x in (*lead, *other) if x[0] in FAMILY), None)
+    return replace(cast, name=name, lead=lead, other=other, answer=(stays(sound), pattern, notes, octave, length), drums=(perc, shake), fill=fill,
+                   body=(stays(cast.body[0]), *cast.body[1:]) if cast.body else None), shown
 
 
 def cast_of(genre: str, index: int) -> Cast | None:

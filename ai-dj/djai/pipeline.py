@@ -149,6 +149,7 @@ class TransformOptions:
     beat: float | None = None  # with bpm: count the song at double (2) or half (0.5) time; None = decide
     tempo: float | None = None  # tempo multiplier, e.g. 1.1 = 10% faster (pitch stays)
     semitones: float = 0.0  # key change (tempo stays)
+    auto_key: bool = False  # with semitones 0 and a genre: let the key follow the speed, see natural_key
     varispeed: float = 0.0  # speed AND pitch together, in semitones (like a turntable)
     # genre mash-up / custom parts
     drums_from: str | Genre | None = None  # e.g. genre=country, drums_from=trap
@@ -206,6 +207,7 @@ class TransformResult:
     sections: list[dict] = field(default_factory=list)  # {"name", "start", "end"} in seconds
     choruses: list[float] = field(default_factory=list)  # where the drops' choruses start in the original song
     beat: float = 1.0  # 2: counted at double time, 0.5: at half time
+    semitones: float = 0.0  # how far the key was moved
     vocals: float = 1.0  # how loud the singer was kept, before the voice's own level; 0 = left out
 
     def _peaks(self, count: int = 600) -> list[float]:
@@ -223,6 +225,7 @@ class TransformResult:
             "choruses": [round(t, 1) for t in self.choruses],
             "vocals": round(self.vocals, 3),
             "beat": self.beat,
+            "semitones": self.semitones,
             "peaks": self._peaks(),
         }
 
@@ -285,6 +288,20 @@ def rate_for(bpm: float, g: Genre) -> tuple[float, float]:
     return rate, mult
 
 
+def natural_key(rate: float, root: int) -> int:
+    """Semitones to move everything, singer and band, so that a new speed sounds sung and not wound up.
+
+    People sing a faster take a little higher. Half of what a turntable would do keeps the voice believable; a step at
+    most for ordinary changes (FERDYN moved Hot N Cold up one; Kygo sped a singer up by 20% and moved nothing).
+    Between two equal choices the one whose bass note a club system plays best (E to A) wins."""
+    turn = 12 * math.log2(rate)
+    if abs(turn) < 0.9:  # within 5%: nobody notices the speed, leave the key alone
+        return 0
+    low = lambda s: min(2, max(0, 4 - (root + s) % 12, (root + s) % 12 - 9))  # noqa: E731
+    way = 1 if turn > 0 else -1
+    return min((0, way, 2 * way), key=lambda s: abs(s - 0.45 * turn) + 0.12 * low(s))
+
+
 def _resolve_genre(opts: TransformOptions) -> Genre | None:
     g = get_genre(opts.genre) if isinstance(opts.genre, str) else opts.genre
     as_genre = lambda x: get_genre(x) if isinstance(x, str) else x  # noqa: E731
@@ -309,7 +326,8 @@ def _choose_palette(wish: str, band: np.ndarray, sr: int, say) -> palette.Palett
     if wish != "match":
         raise ValueError(f"unknown drop sound {wish!r}; choose match, style, or one of: {', '.join(palette.FAMILIES)}")
     say("listening for the instruments in this song")
-    return palette.Palette(*palette.choose(palette.listen(band, sr, say)))
+    heard = palette.listen(band, sr, say)
+    return palette.Palette(*palette.choose(heard), heard=tuple(heard.items()))
 
 
 def _key_distance(src_root: int, src_mode: str, dst_root: int, dst_mode: str) -> int:
@@ -421,6 +439,10 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
     if g and not opts.bpm and not opts.tempo and max(rate, 1 / rate) > 1.25:  # past 10% a voice begins to sound worked on; at 30% it is a chipmunk, or asleep
         near = [x for _, x in sorted((abs(math.log(rate_for(current.bpm, o)[0])), o.label) for o in GENRES.values() if o.category == "Electronic" and o.name != g.name)][:3]
         notes.append(f"{g.label} makes this singer {abs(rate - 1):.0%} {'faster' if rate > 1 else 'slower'}, which can be heard; {', '.join(near)} suit this song's speed better")
+    if opts.auto_key and g and intensity > 0 and not semitones and not vs:
+        semitones = natural_key(rate, current.key_root)
+        if semitones:
+            notes.append(f"moved the singer and the band {'up' if semitones > 0 else 'down'} {abs(semitones)} semitone{'s' if abs(semitones) > 1 else ''} to go with the new speed")
     final = retime(current, rate, int(round(semitones)), beat_mult)
     notes.append(f"{original.bpm:.1f} BPM -> {final.bpm:.1f} BPM; key {original.key} -> {final.key}")
 
@@ -572,7 +594,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
     if opts.reverse or mode.reverse:
         sections = [{**s, "start": round(max(0.0, length - s["end"]), 2), "end": round(length - s["start"], 2)} for s in reversed(sections)]
     return TransformResult(audio=out, sr=sr, original=original, final=final, rate=rate, notes=notes, sections=sections, choruses=used,
-                           vocals=float(kept_vocals), beat=beat_mult)
+                           vocals=float(kept_vocals), beat=beat_mult, semitones=float(semitones))
 
 
 NAMES = {"intro": "Break", "verse": "Verse", "lift": "Lift", "build": "Build", "drop": "Drop", "end": "Ending", "ring": "Ending", "dj": "DJ mix"}

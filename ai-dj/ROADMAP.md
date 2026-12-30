@@ -7,6 +7,7 @@ Newest listener feedback goes first: it outranks everything below it.
 ## Waiting to hear back
 
 - Every dance style rebuilt with its own drop, running order and speed, after Zedd's "Clarity": measured, not heard.
+- Loudness in one line, line-ups made to fit each song's instruments and groove, key that follows the speed: measured, not heard.
 - Tropical drops with a real lift, a slow pulse for slow songs, a sung last drop (after Kygo's Often): measured, not heard.
 - Recorded instruments, three line-ups per style, leads that change hands and answer each other, fills: measured, not heard.
 - New chords in the drop where the style and the singer allow, drops that grow, a bigger last drop, hardstyle's reverse bass: measured, not heard.
