@@ -1111,7 +1111,7 @@ def cut_points(runs: list[tuple[float, float, float]], lines: list[tuple[float, 
                     out[-1] = (back[0], at - lead - 0.01 - shift, True)
                     free = at - lead - 0.01
                 elif last and last[0][0] > back[0] + 0.1 and last[0][0] + shift <= at - lead + 0.05:
-                    out[-1] = (back[0], last[0][0] - 0.03, False)
+                    out[-1] = (back[0], last[0][0] - 0.03, back[2])
                     free = last[0][0] - 0.03 + shift
             if lead <= (2 if at - free > 3 * bar else 1) * bar and at - lead >= free - 0.01:
                 start = line[0] - min(0.03, max(0.0, at - lead - free))
