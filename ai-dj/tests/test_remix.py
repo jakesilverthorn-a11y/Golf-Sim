@@ -546,3 +546,16 @@ def test_the_last_drop_of_a_bass_style_is_not_a_copy():
     parts = remix._club_parts(genres.get("dubstep").layers, secs, [], "festival", genre="dubstep")
     at = lambda b: {l.pattern for l in parts if l.sound == "wobble" and b in l.bars}  # noqa: E731
     assert at(9) == at(8) and at(33) != at(9) and at(33)
+
+
+def test_a_shaker_on_its_own_is_not_as_loud_as_a_drum_kit():
+    held = lambda *sounds: remix._seasoning([remix.Layer(x, "x...............") for x in sounds])  # noqa: E731
+    assert held("shaker", "strum") == 10 and held("conga", "shaker") == 3
+    assert held("kick", "snare", "shaker") == held("snare", "crash") == 0
+
+
+def test_styles_without_a_drum_kit_get_no_drum_fills():
+    S = remix.Section
+    secs = [S(0, 8, 1), S(8, 24, 2), S(24, 32, 3)]
+    sounds = lambda name: {l.sound for l in remix.arrange(genres.get(name).layers, secs, False, False, set())}  # noqa: E731
+    assert "snareroll" in sounds("rock") and not {"snareroll", "crash"} & (sounds("acoustic") | sounds("celtic"))

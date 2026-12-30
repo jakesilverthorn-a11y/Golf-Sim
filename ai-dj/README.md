@@ -1,6 +1,6 @@
 # AI DJ
 
-Take any song and change it: make it one of **45 genres** (or mash two together, like
+Take any song and change it: make it one of **46 genres** (or mash two together, like
 country instruments over trap drums), pick a **remix type** (slowed + reverb, nightcore,
 vaporwave, 8D, karaoke, extended DJ mix...), **change the singer's voice**, speed it up or
 slow it down, change its key, rebalance the song's own vocals/drums/bass, mash it up with a
@@ -215,7 +215,7 @@ effects and feed them back with `--preset`.
 | `djai/remix.py` | the remix engine: structure, arrangement, balance, DJ intro/outro |
 | `djai/voice.py` | voice changer: pitch and formants, auto-tune, harmonies, vocoder, robot, whisper... |
 | `djai/instruments.py` | 54 synthesised instruments and the beat-locked step sequencer |
-| `djai/genres.py` | the 45 genre presets and genre mash-ups |
+| `djai/genres.py` | the 46 genre presets and genre mash-ups |
 | `djai/pipeline.py` | remix types, effects list, and the whole chain |
 | `djai/claude.py` | how the app talks to Claude: time limits, form limits, plain errors |
 | `djai/words.py` | writes down the lyrics and finds the hook, so the drop follows the real chorus |

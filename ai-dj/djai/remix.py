@@ -28,7 +28,7 @@ from .analysis import Chord, Analysis, retime
 from .audio import fit_length
 from .genres import ANTHEM, Genre
 from .palette import Palette, match_gain, pick_rhythm
-from .instruments import Layer, glide_line, render_layers, render_note, role
+from .instruments import AIRY, Layer, glide_line, render_layers, render_note, role
 from .stems import _pack, _unpack
 from .timing import tighten
 
@@ -44,11 +44,11 @@ LIGHT_DRUMS = {"hat", "shaker", "tambourine", "rim", "conga", "clave"}
 KICKS = ("kick", "clubkick", "kick808", "hardkick")
 
 # New-part levels relative to the vocal in the loudest sections, dB: drums, bass, music
-BALANCE = {"Electronic": (-0.5, 0.0, -3.5), "Hip-hop & R&B": (-0.5, -3.0, -8.0), "Latin & global": (-1.0, -4.0, -7.0),
-           "Band & acoustic": (-3.0, -5.0, -6.0), "Chill": (-6.0, -7.0, -8.0)}
+BALANCE = {"Electronic": (-0.5, 0.0, -3.5), "Hip-hop & R&B": (-0.5, -3.0, -8.0), "Latin & global": (-1.0, -4.0, -5.0),
+           "Band & acoustic": (-3.0, -5.0, -3.5), "Chill": (-6.0, -7.0, -8.0)}
 # How much of the original instruments stays at each level of arrangement
 KEEP_ELECTRONIC = (1.0, 0.9, 0.6, 0.4)
-KEEP_BAND = (1.0, 0.8, 0.6, 0.45)
+KEEP_BAND = (1.0, 0.8, 0.5, 0.38)
 
 
 @dataclass
@@ -629,7 +629,7 @@ def arrange(layers: list[Layer], sections: list[Section], electronic: bool, buil
         if build_bars and (l.sound in KICKS or r == "bass"):
             play = [b for b in play if b not in build_bars]  # the floor drops out just before the drop
         out.append(replace(l, pattern=_rotate(l.pattern, phase), bars=play, follow_energy=False))
-    if has_drums:  # signposts every time something changes: a fill before, a crash on, air rushing in
+    if any(l.sound in (*KICKS, "snare", "clap") for l in layers):  # signposts every time something changes: a fill before, a crash on, air rushing in
         turns = [s.start for p, s in zip(sections, sections[1:]) if p.level >= 2 and s.level >= 1 and not p.build]
         out.append(Layer("snareroll", "............x.xX", gain_db=-13, bars=[t - 1 for t in turns], follow_energy=False, name="fill"))
         if electronic:
@@ -656,6 +656,12 @@ def _bar_curve(values: np.ndarray, bars: list[np.ndarray], sr: int, n: int, befo
     k = max(1, int(ramp * sr))
     c = np.cumsum(np.r_[np.full(k, curve[0]), curve, np.full(k, curve[-1])], dtype=np.float64)
     return ((c[k * 2 : k * 2 + n] - c[k : k + n]) / k)[:n].astype(np.float32) if len(c) >= 2 * k + n else curve
+
+
+def _seasoning(parts: list[Layer]) -> float:
+    """dB to hold the drums back by: a shaker or a conga on its own is seasoning, not a drum kit."""
+    kit = {l.sound for l in parts if role(l.sound) == "drums"} - {"crash"}
+    return 0.0 if not kit <= LIGHT_DRUMS else 10.0 if kit <= set(AIRY) else 3.0
 
 
 def _loud_db(x: np.ndarray, sr: int, bars: list[np.ndarray], use: list[int]) -> float | None:
@@ -1459,6 +1465,8 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
         now, under = _loud_db(buf, sr, bars, loud), 0.0
         if now is None:  # nothing to go by in the drop: hardstyle's kick is its bass, and the build's must not outdo it
             now, under = _loud_db(buf, sr, bars, list(range(len(bars)))), -8.0 if club else 0.0
+        if r == "drums":
+            under -= _seasoning(parts)
         if now is not None:
             buses[r] = buf * 10 ** ((ref + target[r] + under + g.instruments_db + 20 * np.log10(max(intensity, 0.05)) - now) / 20)
     if effects is not None:

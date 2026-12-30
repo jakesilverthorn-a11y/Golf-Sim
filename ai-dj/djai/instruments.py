@@ -804,7 +804,8 @@ def bar_energy(y: np.ndarray, sr: int, analysis: Analysis) -> np.ndarray:
 
 
 LOWEST_BASS = 41.0  # Hz (low E). Lower roots vanish on most speakers, so they play an octave up
-WIDE = {"supersaw", "anthem", "softlead", "pad", "strings", "choir", "pluck", "lead", "organ", "brass", "rhodes", "piano", "warmpiano"}
+WIDE = {"supersaw", "anthem", "softlead", "pad", "strings", "choir", "pluck", "lead", "organ", "brass", "rhodes", "piano", "warmpiano",
+        "strum", "guitar", "power"}  # rhythm guitars are recorded twice, one for each ear
 AIRY = {"hat": 0.7, "openhat": 0.8, "ride": 0.8, "crash": 0.9, "shaker": 0.8, "tambourine": 0.8, "clap": 0.5}  # cymbals fill the room; in one spot they leave the top of a mix mono
 
 
@@ -830,10 +831,13 @@ def render_note(sound: str, sr: int, freqs: tuple[float, ...], dur: float) -> np
     if sound not in WIDE:
         x = _render_voice(sound, sr, tuple(round(f, 2) for f in freqs), ms)
         return np.stack([x, x]) * 0.7071
-    cents = 3 if sound in ("piano", "warmpiano", "rhodes", "pluck") else 6
+    cents = 3 if sound in ("piano", "warmpiano", "rhodes", "pluck", "strum", "guitar") else 6
     left, right = (_render_voice(sound, sr, tuple(round(f * 2 ** (c / 1200), 2) for f in freqs), ms) for c in (-cents, cents))
     k = min(len(left), len(right))
-    return np.stack([left[:k], right[:k]]) * 0.7071
+    out = np.stack([left[:k], right[:k]]) * 0.7071
+    if sound in ("strum", "guitar", "power"):  # two plucked strings share very little; keep a solid middle
+        out = out.mean(axis=0) + 0.6 * (out - out.mean(axis=0))
+    return out
 
 
 def render_layers(layers: list[Layer], analysis: Analysis, sr: int, n_samples: int, swing: float = 0.0,
