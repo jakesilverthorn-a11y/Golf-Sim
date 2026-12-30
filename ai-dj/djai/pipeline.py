@@ -247,7 +247,8 @@ def choose_rate(bpm: float, lo: float, hi: float) -> tuple[float, float]:
 
     beat_mult lets a 64 BPM ballad count as 128 (double time) instead of being sped up 2x.
     Aims for the middle of the range when that's close: at the very edge of a genre's tempo the
-    vocal barely changes and the remix feels like a slow song with fast drums on it. For the same
+    vocal barely changes and the remix feels like a slow song with fast drums on it. A style with a
+    narrow range has a speed of its own and gets it even when the song is already inside. For the same
     reason a double-time reading that would also slow the singer down (or a half-time one that
     would speed them up) only wins when nothing else is near.
     """
@@ -257,7 +258,8 @@ def choose_rate(bpm: float, lo: float, hi: float) -> tuple[float, float]:
         eff = bpm * mult
         target = min(max(eff, lo), hi)
         cost = abs(math.log(target / eff)) + (0.0 if mult == 1.0 else 0.04)
-        if not lo <= eff <= hi and abs(math.log(centre / eff)) < 0.16:
+        own = hi / lo < 1.08
+        if (own or not lo <= eff <= hi) and abs(math.log(centre / eff)) < (0.2 if own else 0.16):
             target = centre
         rate = target / eff
         if (mult == 2.0 and rate < 0.97) or (mult == 0.5 and rate > 1.03):
@@ -291,7 +293,7 @@ def _choose_palette(wish: str, band: np.ndarray, sr: int, say) -> palette.Palett
     if wish == "style":
         return palette.Palette(voiced=False)
     if wish in palette.KITS:
-        return palette.Palette(wish)
+        return palette.Palette(wish, front=True)
     if wish != "match":
         raise ValueError(f"unknown drop sound {wish!r}; choose match, style, or one of: {', '.join(palette.FAMILIES)}")
     say("listening for the instruments in this song")

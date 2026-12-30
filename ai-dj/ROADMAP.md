@@ -6,8 +6,8 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## Waiting to hear back
 
-- House, techno, garage, dubstep and eight more with their own drop sounds: measured, not heard.
-- Drops that use each song's own instruments and rhythm (*Drop sound*).
+- Every dance style rebuilt with its own drop, running order and speed, after Zedd's "Clarity": measured, not heard.
+- The song's own instruments as a colour behind the style, or in front when chosen (*Drop sound*).
 - The drop rebuilt from two DJ sets, and the new Country EDM style.
 - The rebuilt drop (EDM and Avicii style) and looser vocal phrasing: measured against a hit remix, not heard.
 - EDM with more bass and a proper ending; tropical house rebuilt from Kygo breakdowns.
@@ -55,6 +55,9 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## What listeners said
 
+- House drop "doesn't sound great", most drops "meh", and every remix of a song had the same style and the same "electric
+  piano" (it was an organ, heard in the song and put in front everywhere). Styles should differ in instruments, flow and
+  speed, and drops should be more defined. They sent Zedd's "Clarity" as the example.
 - "This is getting seriously good." Drops should use different instruments on different songs, matching the song.
 - "Getting much better", but the voice was cut mid-line where a drop ended, and it must work for other songs
   too. Joins now follow sung lines, and choruses are found by what repeats, not by what is loud.

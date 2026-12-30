@@ -20,12 +20,22 @@ djai transform song.mp3 -g avicii -o out.mp3
 - Measurements are not listening. Say "measured", never "sounds good"; the user's ears decide.
 - New styles come from published breakdowns or a measured reference, not from guesses. Copy how a
   style is built, never a particular song's melody or recording.
-- Dance styles share one running order (`remix.make_form`) and differ in who plays
-  (`arrange_club`, `arrange_tropical`, `arrange_folk`) and in the drop's lead. `Genre.form` picks.
+- A dance style is a `remix.Drop` (chord sound, its rhythms, who plays the tune and when, note length, balance)
+  plus a `remix.Flow` (bars of riff, drop lengths, build, whether the beat runs under the verse) plus a tempo of
+  its own (`bpm_range` narrower than 8% means "always this speed"). Who plays outside the drop: `arrange_club`,
+  `arrange_tropical`, `arrange_folk`; `Genre.form` picks.
+- The song's own instrument only colours a drop (`remix.COLOUR`, -8 dB). When it led, all styles of one song were
+  the same organ and the listener noticed at once. It leads only when chosen by hand (`Palette.front`).
+- To check that styles differ, render several on *one* song and compare the first drops pairwise (MFCC distance): below
+  20 is the same drop twice. EDM, country EDM and progressive were at 12 to 15 while they shared the saws; now 31 to 41.
+- A defined drop has gaps: level per 16th, 300-5000 Hz, should move 3 dB or more within a bar (ours were at 2.1-2.3).
+- "Clarity" (Zedd), measured: the synth chords are the loudest part (0.5-2 kHz at -8 against the total), about 10 dB
+  down on each kick and back up by the last half of the beat; 16 bars of riff, then 8 bars of the sung chorus
+  over the same beat, louder still; bass gone and snares rising for the last bars before; ends ringing.
 - A drop is one idea, not a pile of parts: one rhythm, the song's own tune, kick on top
   (`remix.crowd_drop`, `anthem_line`). A hit remix measured, relative to the drop's total level:
   30-120 Hz -3, 120-1000 Hz about -8, 4-14 kHz -7 to -10 dB, bass ducked about 15 dB on each kick.
-- Drop instruments come from `palette.listen` (CED-tiny on the "other" stem). Checked on 60 tagged ccMixter
+- The song's instruments come from `palette.listen` (CED-tiny on the "other" stem). Checked on 60 tagged ccMixter
   tracks: scores above 0.08 are nearly always right, quiet or busy tracks score near zero and fall back to the
   style's sounds. To see if a swap is audible, compare the drop before and after *for the same song* (MFCC
   distance: synth for synth is 7-10, a real change 20+). Two songs' drops differ by about 27 whatever plays.
@@ -36,7 +46,6 @@ djai transform song.mp3 -g avicii -o out.mp3
   30-60 Hz -6, 60-120 -7, 120-250 -11, 250-500 -11, 0.5-1k -10, 1-2k -12, 2-4k -14, 4-8k -16, 8k+ -19 dB; step into
   the drop 2.3 dB, range 1-4.2; peak to average 8.9). Whatever the limiter takes from the drops, the rest gives up too.
 - The user can say where the chorus starts (`TransformOptions.chorus`, the box under the song, `--chorus`). That always wins.
-- Each club style's lead and chords are in `remix.DROPS`; without that they all sounded like one festival track.
 - A singer in the middle must stay there: measure sides against middle before and after any stretch or pitch step
   (-26 dB in, -26 dB out). Rubber Band through ffmpeg needs `channels=together`; without it the voice went to -0.2.
 - The club tone (`match_tone`) comes before the user's effects and EQ. After them it cancels "More bass".

@@ -76,7 +76,7 @@ def _add(g: Genre) -> None:
 _add(Genre(
     name="edm",
     description="Big-room / festival EDM: four-on-the-floor kick, pumping sidechain, supersaw stabs, rolling bass.",
-    bpm_range=(124, 130),
+    bpm_range=(127, 132),
     original_drums=0.25, original_lowcut=140, sidechain=0.85, reverb=0.12, width=1.3, eq=(2.5, -1, 2),
     layers=[
         Layer("clubkick", FOUR_ON_FLOOR, gain_db=0),
@@ -94,13 +94,13 @@ _add(Genre(
 _add(Genre(
     name="house",
     description="Classic/deep house: steady kick, shuffled hats, organ stabs and a groovy bass.",
-    bpm_range=(118, 125),
-    swing=0.12, original_drums=0.3, original_lowcut=120, sidechain=0.35, reverb=0.15, eq=(1.5, 0, 1),
+    bpm_range=(119, 123),
+    swing=0.12, original_drums=0.3, original_lowcut=120, sidechain=0.7, reverb=0.15, eq=(1.5, 0, 1),
     layers=[
-        Layer("kick", FOUR_ON_FLOOR, gain_db=-2),
-        Layer("clap", BACKBEAT, gain_db=-7),
-        Layer("openhat", OFFBEAT_8, gain_db=-13),
-        Layer("shaker", SIXTEENTHS, gain_db=-20),
+        Layer("clubkick", FOUR_ON_FLOOR, gain_db=0),
+        Layer("clap", BACKBEAT, gain_db=-2),
+        Layer("openhat", OFFBEAT_8, gain_db=-2),
+        Layer("shaker", SIXTEENTHS, gain_db=-14),
         Layer("bass", "x..x..x...x..x..", notes="R8R5", octave=1, gain_db=-6, length=1.5),
         Layer("organ", "...x.....x.x....", notes="C", octave=4, gain_db=-12, length=1.2),
     ],
@@ -135,7 +135,7 @@ _add(Genre(
     name="country_edm",
     label="Country EDM",
     description="A country song for the dance floor: acoustic guitar and voice, then a club drop with banjo and big saws.",
-    bpm_range=(126, 131),
+    bpm_range=(124, 128),
     humanize=0.15, original_drums=0.1, original_lowcut=130, sidechain=0.85, reverb=0.12, width=1.2, eq=(2.5, 0, 1),
     layers=[
         Layer("clubkick", FOUR_ON_FLOOR, gain_db=1),
@@ -143,9 +143,9 @@ _add(Genre(
         Layer("snare", BACKBEAT, gain_db=-7),
         Layer("openhat", OFFBEAT_8, gain_db=-2, pan=0.15),
         Layer("bass", ".xxx.xxx.xxx.xxx", notes="R", octave=1, gain_db=-5, length=0.9),
-        Layer("supersaw", ANTHEM, notes="C", octave=4, gain_db=-9, length=1.6),
-        Layer("banjo", "x.xxx.xxx.xxx.xx", notes="A", octave=4, gain_db=-10, pan=0.3, length=1.5),
-        Layer("strum", "x...x.x.x...x.x.", notes="C", octave=3, gain_db=-12, pan=-0.3, length=3),
+        Layer("supersaw", ANTHEM, notes="C", octave=4, gain_db=-12, length=1.6),
+        Layer("banjo", "x.xxx.xxx.xxx.xx", notes="A", octave=4, gain_db=-16, pan=0.3, length=1.5),
+        Layer("strum", "x...x.x.x...x.x.", notes="C", octave=3, gain_db=-16, pan=-0.3, length=3),
     ],
     form="folk", category="Electronic", builds=True,
     ai_prompt="country EDM party remix, acoustic guitar and banjo, four on the floor kick, big supersaw chords, singalong chorus over the drop, 128 bpm",
@@ -156,7 +156,7 @@ _add(Genre(
     name="progressive_house",
     label="Progressive house (Avicii style)",
     description="Folk meets festival: strummed guitar under the voice, then a drop with stacked piano and saws and the song's own tune as an anthem.",
-    bpm_range=(124, 128),
+    bpm_range=(122, 126),
     humanize=0.15, original_drums=0.1, original_lowcut=130, sidechain=0.85, reverb=0.16, width=1.25, eq=(2.0, -0.5, 1.5),
     layers=[
         Layer("clubkick", FOUR_ON_FLOOR, gain_db=0),
@@ -165,7 +165,7 @@ _add(Genre(
         Layer("openhat", OFFBEAT_8, gain_db=-1, pan=0.15),
         Layer("bass", ".xxx.xxx.xxx.xxx", notes="R", octave=1, gain_db=-5, length=0.9),
         Layer("piano", ANTHEM, notes="C", octave=4, gain_db=-5, length=2.2),
-        Layer("supersaw", ANTHEM, notes="C", octave=4, gain_db=-11, length=1.6),
+        Layer("supersaw", ANTHEM, notes="C", octave=4, gain_db=-12, length=1.6),
         Layer("strum", "x...x.x.x...x.x.", notes="C", octave=3, gain_db=-15, pan=-0.3, length=3),
     ],
     form="folk", category="Electronic", builds=True,
@@ -314,24 +314,24 @@ L = Layer  # shorthand for the long list below
 
 _add(Genre(
     name="techno", description="Driving warehouse techno: relentless kick, rumbling sub, hypnotic hats and a dark stab.",
-    bpm_range=(128, 136), original_drums=0.2, original_lowcut=150, sidechain=0.4, reverb=0.15, delay=0.12, eq=(2, -1, 1), builds=True,
-    layers=[L("kick", FOUR_ON_FLOOR, gain_db=-1), L("openhat", OFFBEAT_8, gain_db=-13), L("shaker", SIXTEENTHS, gain_db=-21),
-            L("clap", BACKBEAT, gain_db=-11), L("sub", "..x...x...x...x.", octave=1, gain_db=-7, length=1.5),
+    bpm_range=(131, 137), original_drums=0.2, original_lowcut=150, sidechain=0.65, reverb=0.15, delay=0.12, eq=(2, -1, 1), builds=True,
+    layers=[L("clubkick", FOUR_ON_FLOOR, gain_db=-1), L("openhat", OFFBEAT_8, gain_db=-4), L("shaker", SIXTEENTHS, gain_db=-13),
+            L("clap", BACKBEAT, gain_db=-7), L("sub", "..x...x...x...x.", octave=1, gain_db=-7, length=1.5),
             L("pad", "x..x..x.........", notes="C", octave=3, gain_db=-17, length=1)],
     ai_prompt="dark hypnotic berlin techno, driving kick, rumbling bass, metallic percussion", category="Electronic",
 ))
 _add(Genre(
     name="tech_house", label="Tech House", description="Groovy tech house: punchy kick, shuffled shakers, rolling bassline and percussion.",
-    bpm_range=(124, 128), swing=0.1, original_drums=0.25, original_lowcut=130, sidechain=0.35, reverb=0.1, eq=(2, 0, 1), builds=True,
-    layers=[L("kick", FOUR_ON_FLOOR, gain_db=-1), L("clap", BACKBEAT, gain_db=-8), L("shaker", SIXTEENTHS, gain_db=-17),
-            L("openhat", OFFBEAT_8, gain_db=-14), L("conga", "..x....x..x.x...", gain_db=-14, pan=0.3),
+    bpm_range=(125, 129), swing=0.1, original_drums=0.25, original_lowcut=130, sidechain=0.55, reverb=0.1, eq=(2, 0, 1), builds=True,
+    layers=[L("clubkick", FOUR_ON_FLOOR, gain_db=-1), L("clap", BACKBEAT, gain_db=-3), L("shaker", SIXTEENTHS, gain_db=-12),
+            L("openhat", OFFBEAT_8, gain_db=-5), L("conga", "..x....x..x.x...", gain_db=-14, pan=0.3),
             L("bass", "..x.x..x..x.x..x", notes="RR8R", octave=1, gain_db=-5, length=1.2)],
     ai_prompt="groovy tech house, rolling bassline, shuffled percussion, club", category="Electronic",
 ))
 _add(Genre(
     name="trance", description="Uplifting trance: rolling offbeat bass, soaring supersaw arpeggios, euphoric pads and big build-ups.",
-    bpm_range=(136, 140), original_drums=0.25, original_lowcut=150, sidechain=0.5, reverb=0.25, delay=0.2, width=1.35, eq=(1.5, -1, 2), builds=True,
-    layers=[L("kick", FOUR_ON_FLOOR, gain_db=-1), L("openhat", OFFBEAT_8, gain_db=-12), L("clap", BACKBEAT, gain_db=-10),
+    bpm_range=(136, 141), original_drums=0.25, original_lowcut=150, sidechain=0.75, reverb=0.25, delay=0.2, width=1.35, eq=(1.5, -1, 2), builds=True,
+    layers=[L("clubkick", FOUR_ON_FLOOR, gain_db=-1), L("openhat", OFFBEAT_8, gain_db=-2), L("clap", BACKBEAT, gain_db=-4),
             L("bass", ".xxx.xxx.xxx.xxx", octave=1, gain_db=-6, length=0.8),
             L("supersaw", SIXTEENTHS, notes="A", octave=4, gain_db=-15, length=0.9),
             L("pad", "x...............", notes="C", octave=3, gain_db=-16, length=16)],
@@ -372,7 +372,7 @@ _add(Genre(
 _add(Genre(
     name="hardstyle", description="Hardstyle: distorted pitched kicks, screeching supersaw leads, euphoric build-ups.",
     bpm_range=(150, 155), original_drums=0.15, original_lowcut=180, saturation=0.3, reverb=0.2, width=1.3, eq=(1, 0, 2), builds=True,
-    layers=[L("hardkick", FOUR_ON_FLOOR, gain_db=-1), L("clap", BACKBEAT, gain_db=-8), L("openhat", OFFBEAT_8, gain_db=-14),
+    layers=[L("hardkick", FOUR_ON_FLOOR, gain_db=-1), L("clap", BACKBEAT, gain_db=-4), L("openhat", OFFBEAT_8, gain_db=-5),
             L("supersaw", "x..x..x.x..x..x.", notes="A", octave=4, gain_db=-13, length=2)],
     ai_prompt="euphoric hardstyle, distorted kick drums, screeching supersaw lead", category="Electronic",
 ))

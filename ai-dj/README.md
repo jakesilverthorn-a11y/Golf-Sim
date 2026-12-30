@@ -49,19 +49,20 @@ combination, and click **Use these settings** on any result to go back to it.
    a build, a beat of near silence, then a drop about 10 dB louder than the verse, whose lead
    plays the singer's own chorus melody and brings the sung line back halfway. Twice, then out;
    bridges and extra choruses are left out. The voice is brightened to a finished-record tone.
-   Every song gets its own drop: another network listens for the instruments in the recording, and
-   those play the tune, the chords and a running line on top of the saws, with a second one joining
-   for the last drop. So a guitar song drops on guitars and a piano song on pianos. The rhythm comes
-   from how the chorus is sung, and recordings that are slightly sharp or flat are moved into tune
-   with the new parts. *Drop sound* in the app (`--drop-sound`) picks the instruments by hand.
+   Every style has its own drop, running order and speed: piano stabs and a beat that never quite
+   stops for house, 16 bars of big synth riff for EDM, banjo and fiddle for country EDM, a gated
+   lead for trance, and so on. Another network listens for the instruments in the recording, and
+   those play along quietly behind the style's own, with a second one joining for the last drop.
+   Which of a style's rhythms is used comes from how the chorus is sung, and recordings that are slightly sharp or flat are moved into tune
+   with the new parts. *Drop sound* in the app (`--drop-sound`) puts an instrument of your choice in front.
    Tropical house has its own form, taken from published breakdowns of Kygo's songs: slowed to about
    103 BPM, piano and strings under the voice, chords and bass bouncing together on every third
    sixteenth (only in the drop), pan flutes in octaves that glide and slide down at the end of the
    phrase, percussion arriving piece by piece, and a second verse that keeps a light beat.
    Progressive house follows published recreations of Avicii's songs: strummed guitar under the
-   voice, then piano and saws. EDM, country EDM and progressive house
-   share a drop modelled on 13 drops measured in two DJ sets: a riff made from the song's own chorus
-   tune for seven bars, one bar where drums and bass stop and she leads in, then the chorus sung
+   voice, then piano and saws. The big drops
+   are modelled on 13 drops measured in two DJ sets: a riff made from the song's own chorus
+   tune for eight or sixteen bars, the last one a bar where drums and bass stop and she leads in, then the chorus sung
    over the full drop. The build has rolling drums and no bass, and the second drop is longer.
    The chorus is found by what comes back (words, tune, chords), and the singer only ever starts and
    stops between lines, or between words when a line is too long.

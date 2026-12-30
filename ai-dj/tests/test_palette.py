@@ -61,17 +61,21 @@ def test_second_instrument_waits_for_the_last_drop():
     S = remix.Section
     secs = [S(0, 8, 2, kind="lift"), S(8, 24, 3, kind="drop"), S(24, 32, 1, kind="verse"), S(32, 56, 3, kind="drop"), S(56, 58, 1, kind="ring")]
     saw = Layer("supersaw", remix.ANTHEM, notes="C", octave=3, gain_db=-1, bars=[*range(8, 24), *range(32, 56)], name="chord body")
-    out = remix.dress([saw], secs, palette.Palette("piano", "strings", palette.RHYTHMS[2]), True)
+    out = remix.dress([saw], secs, palette.Palette("piano", "strings", palette.RHYTHMS[2], front=True))
     by = {l.name: l for l in out}
     assert min(by["strings chords"].bars) == 32 and min(by["piano chords"].bars) == 8
     assert by["piano chords"].pattern == by["chord body"].pattern == palette.RHYTHMS[2]  # everybody hits together
     assert by["chord body"].gain_db == saw.gain_db - 4
-    assert remix.dress([saw], secs, palette.Palette(), True) == [saw]
+    assert remix.dress([saw], secs, palette.Palette()) == [saw]
+    # heard in the song rather than asked for: the style keeps the lead, or all styles would sound alike
+    shy = {l.name: l for l in remix.dress([saw], secs, palette.Palette("piano", "strings", palette.RHYTHMS[2]))}
+    assert shy["chord body"].gain_db == saw.gain_db
+    assert round(by["piano chords"].gain_db - shy["piano chords"].gain_db, 6) == -remix.COLOUR + 0 == 8
 
 
 def test_drop_sound_can_be_chosen_by_hand():
     y = np.zeros((2, SR), dtype=np.float32)
-    assert _choose_palette("brass", y, SR, print).main == "brass"
+    assert _choose_palette("brass", y, SR, print) == palette.Palette("brass", front=True)
     assert _choose_palette("style", y, SR, print) == palette.Palette(voiced=False)
     assert _choose_palette("match", y, SR, lambda m: None).main is None  # no neural models in tests
     with pytest.raises(ValueError):

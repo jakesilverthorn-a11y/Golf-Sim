@@ -67,7 +67,8 @@ class Palette:
     main: str | None = None  # a key of KITS, or None for the style's own sounds
     second: str | None = None  # joins in for the last drop
     rhythm: str = RHYTHMS[0]
-    voiced: bool = True  # False: rhythm only
+    voiced: bool = True  # False: the style's own sounds and first rhythm, whatever the song
+    front: bool = False  # True: asked for by name, so it leads the drop instead of colouring it
 
     @property
     def kit(self) -> Kit | None:
@@ -78,7 +79,7 @@ class Palette:
         return KITS.get(self.second)
 
     def describe(self) -> str:
-        return f"{self.main} up front" + (f", {self.second} joining for the last drop" if self.second else "")
+        return f"{self.main} {'up front' if self.front else 'behind the style'}" + (f", {self.second} joining for the last drop" if self.second else "")
 
 
 def rank(p: np.ndarray) -> dict[str, float]:
@@ -139,20 +140,20 @@ def tuning(y: np.ndarray, sr: int) -> float:
     return float(100 * np.angle(z) / (2 * np.pi)) if abs(z) > 0.6 else 0.0
 
 
-def pick_rhythm(tune: list[list[tuple]]) -> str:
+def pick_rhythm(tune: list[list[tuple]], choices: tuple[str, ...] = RHYTHMS) -> str:
     """The drop rhythm closest to how the chorus is sung. tune: bars of (step, steps long, midi)."""
     weight = np.zeros(16)
     for bar in tune:
         for at, length, _ in bar:
             weight[int(at) % 16] += min(length, 4)
     if not weight.any():
-        return RHYTHMS[0]
+        return choices[0]
     weight /= weight.sum()
 
     def fit(r: str) -> float:
         on = np.array([c != "." for c in r])
         return float(weight[on].mean() - weight[~on].mean())
-    return max(RHYTHMS, key=lambda r: fit(r) + (0.004 if r == RHYTHMS[0] else 0))
+    return max(choices, key=lambda r: fit(r) + (0.004 if r == choices[0] else 0))
 
 
 @lru_cache(maxsize=None)

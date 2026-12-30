@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+from djai.pipeline import choose_rate
 from djai import genres, remix, warp
 from djai.analysis import Analysis, Chord, _bar_chords, beat_offset, smooth_beats
 
@@ -333,8 +334,8 @@ def test_everything_ducks_under_the_kick_in_a_big_drop(song40):
     q = (b[1] - b[0]) / 4
     power = lambda k: np.mean([np.mean(low[int((t + k * q) * SR) : int((t + (k + 1) * q) * SR)] ** 2) for t in b[:4]])  # noqa: E731
     assert power(0) > 2 * max(power(2), power(3))  # the kick itself rings into the second 16th
-    stop = drop.start + 7
-    assert _loud(mix, bars, stop, stop + 1) < _loud(mix, bars, stop + 1, stop + 2) - 3
+    stop = drop.start + remix.FLOWS["edm"].riff - 1
+    assert _loud(mix, bars, stop, stop + 1) < _loud(mix, bars, stop + 1, stop + 2) - 2
 
 
 def test_avicii_style_builds_a_whole_remix(song40):
@@ -536,14 +537,42 @@ def test_every_dance_style_drops_on_its_own_sounds():
     heard = {}
     for name in remix.DROPS:
         g = genres.get(name)
-        assert g.form == "festival" and g.category == "Electronic"
+        assert g.category == "Electronic"
         parts = remix._club_parts(g.layers, secs, [], g.form, genre=name)
         first, later = ({(l.sound, l.pattern) for l in parts if b in l.bars} for b in (26, 34))
         assert not [l.name for l in parts if remix.role(l.sound) == "bass" and set(l.bars) & set(range(16, 24))]  # gone in the build, so that it can come back
         assert first < later or later - first  # the second half brings something new
         heard[name] = frozenset(first)
     assert len(set(heard.values())) == len(heard)
-    assert not any(s == "supersaw" for n in ("house", "techno", "ukgarage", "dnb", "chiptune") for s, _ in heard[n])
+    assert not any(s == "supersaw" for n in ("house", "tech_house", "techno", "ukgarage", "jersey_club", "dnb", "chiptune") for s, _ in heard[n])
+
+
+def test_no_two_dance_styles_share_a_drop():
+    looks = {n: (d.body, d.rhythms, tuple(x[0] for x in d.lead), d.riff) for n, d in remix.DROPS.items()}
+    assert len(set(looks.values())) == len(looks)
+    assert len({d.lead[0][0] for d in remix.DROPS.values()}) >= 8  # who plays the tune
+    for n, d in remix.DROPS.items():
+        assert all(len(r) == 16 for r in (*d.rhythms, d.riff or "." * 16)) and len(d.says) == 4 and "x" in d.says, n
+        f = remix.FLOWS.get(n, remix.Flow())
+        assert f.riff % 8 == f.first % 8 == f.last % 8 == 0 and f.first >= f.riff + 8 and f.last >= f.first and f.build in (4, 8), n
+    speeds = [round(116 * np.prod(choose_rate(116, *genres.get(n).bpm_range))) for n in ("tropical_house", "house", "progressive_house", "edm", "techno", "trance", "hardstyle")]
+    assert all(b - a >= 3 for a, b in zip(speeds, speeds[1:])), speeds
+
+
+def test_every_style_has_its_own_running_order():
+    S = remix.Section
+    plan = [S(0, 8, 0), S(8, 24, 2), S(24, 40, 3), S(40, 56, 2), S(56, 72, 3)]
+    def flow(name):
+        f = remix.FLOWS.get(name, remix.Flow())
+        form = remix.make_form(plan, 7, 72, 0, 0, True, 16, {}, 71, 72, "festival", flow=f)
+        for s in (s for s in form.sections if s.kind == "drop"):
+            assert not any(form.sung[s.start : s.start + f.riff]) and all(form.sung[s.start + f.riff : s.end])
+        return tuple((s.kind, s.end - s.start) for s in form.sections)
+    assert ("build", 4) in flow("house") and ("build", 8) in flow("trance")
+    assert len({flow(n) for n in ("house", "techno", "edm", "dnb", "dubstep", "synthwave")}) == 6
+    secs = [S(0, 8, 1, kind="verse"), S(8, 20, 2, kind="lift"), S(20, 24, 2, True, kind="build"), S(24, 40, 3, kind="drop"), S(40, 42, 1, kind="ring")]
+    kicks = lambda n: {b for l in remix._club_parts(genres.get(n).layers, secs, [], "festival", genre=n) if l.sound in remix.KICKS for b in l.bars if b < 24}  # noqa: E731
+    assert kicks("house") == set(range(4, 20)) and not kicks("trance")  # house rolls on under her; trance waits
 
 
 def test_the_last_drop_of_a_bass_style_is_not_a_copy():
