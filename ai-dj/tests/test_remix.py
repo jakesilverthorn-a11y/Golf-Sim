@@ -496,3 +496,9 @@ def test_verse_is_where_the_singing_is():
     assert form.sections[0].kind == "intro" and form.sections[0].end == 4  # it starts with a voice, so four bars of beat first
     drop = [s for s in form.sections if s.kind == "drop"][0]
     assert len(set(form.order[drop.start + 8 : drop.end])) == 8  # the whole chorus, not its last four bars twice
+
+
+def test_the_steady_grid_remembers_where_half_time_bars_start():
+    a = Analysis(bpm=200.0, beats=np.arange(60) * 0.3, downbeat=0, key_root=0, mode="major", duration=17.0, pair=1)
+    stems = {k: np.zeros((2, int(17 * SR)), dtype=np.float32) for k in ("vocals", "other")}
+    assert remix.warp_stems(stems, SR, a, 1.1, 0)[1].pair == 1

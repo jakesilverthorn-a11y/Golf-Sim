@@ -82,7 +82,7 @@ def warp_stems(stems: dict[str, np.ndarray], sr: int, a: Analysis, rate: float, 
     out = {k: fit_length(v, size) for k, v in out.items()}
     first = int(np.argmax(inside))
     steady = Analysis(bpm=60 / period, beats=grid[0] + np.arange(-first, len(grid) + 8) * period, downbeat=a.downbeat,
-                      key_root=a.key_root, mode=a.mode, chords=list(a.chords), duration=size / sr, meter=a.meter)
+                      key_root=a.key_root, mode=a.mode, chords=list(a.chords), duration=size / sr, meter=a.meter, pair=a.pair)
     return out, retime(steady, 1.0, int(round(semitones)))
 
 

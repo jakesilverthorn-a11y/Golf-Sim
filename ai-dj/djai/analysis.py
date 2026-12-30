@@ -45,6 +45,7 @@ class Analysis:
     chords: list[Chord] = field(default_factory=list)  # one per bar, starting at `downbeat`
     duration: float = 0.0
     meter: int = 4  # beats per bar as heard (3 = waltz time)
+    pair: int = 0  # counted at half speed, a new bar starts on the first (0) or second (1) of two old bars
 
     @property
     def key(self) -> str:
@@ -253,7 +254,7 @@ def analyze(y: np.ndarray, sr: int, progress=None) -> Analysis:
     from . import beats as nn_beats
     from . import models
 
-    detected, downs, meter = np.array([]), np.array([]), 4
+    detected, downs, meter, pair = np.array([]), np.array([]), 4, 0
     if models.runtime_available():
         try:
             detected, downs, _, _ = nn_beats.track(mono, asr, progress)
@@ -270,9 +271,11 @@ def analyze(y: np.ndarray, sr: int, progress=None) -> Analysis:
         lead = beats[0] - np.median(np.diff(beats[:8])) * np.arange(1, 9)
         lead = int((lead > -1e-9).sum())
         votes = np.bincount((idx + lead) % 4, minlength=4) if len(idx) else np.array([1, 0, 0, 0])
+        pairs = np.bincount((idx + lead) % 8, minlength=8)
         bpm = 60.0 / float(np.median(np.diff(beats)))
         beats = extend_grid(beats, duration, bpm)
         downbeat = int(np.argmax(votes))
+        pair = int(pairs[downbeat + 4] > pairs[downbeat])
     else:
         onset_env = librosa.onset.onset_strength(y=mono, sr=asr, hop_length=hop)
         tempo, beat_frames = librosa.beat.beat_track(onset_envelope=onset_env, sr=asr, hop_length=hop)
@@ -292,7 +295,7 @@ def analyze(y: np.ndarray, sr: int, progress=None) -> Analysis:
     key_root, mode = _estimate_key(chroma)
     frame_times = librosa.frames_to_time(np.arange(chroma.shape[1]), sr=asr, hop_length=hop)
 
-    a = Analysis(bpm=bpm, beats=beats, downbeat=downbeat, key_root=key_root, mode=mode, duration=duration, meter=meter)
+    a = Analysis(bpm=bpm, beats=beats, downbeat=downbeat, key_root=key_root, mode=mode, duration=duration, meter=meter, pair=pair)
     a.chords = _bar_chords(chroma, frame_times, a.bars(), key_root, mode)
     return a
 
@@ -313,8 +316,8 @@ def retime(a: Analysis, rate: float, semitones: int = 0, beat_mult: float = 1.0)
         beats, downbeat = merged, downbeat * 2
         chords = [c for c in chords for _ in range(2)]  # each old bar is now two bars
     elif beat_mult == 0.5:
-        beats, downbeat = beats[downbeat % 2 :: 2], downbeat // 2
-        chords = chords[::2]
+        beats, downbeat = beats[downbeat % 2 :: 2], downbeat // 2 + 2 * a.pair
+        chords = chords[a.pair :: 2]
     # Keep `chords` aligned with bars(), which start at downbeat % 4.
     extra_bars, downbeat = divmod(downbeat, 4)
     if chords and extra_bars:
@@ -328,4 +331,5 @@ def retime(a: Analysis, rate: float, semitones: int = 0, beat_mult: float = 1.0)
         chords=[c.transposed(semitones) for c in chords],
         duration=a.duration / rate,
         meter=a.meter,
+        pair=a.pair if beat_mult == 1.0 else 0,
     )

@@ -72,3 +72,13 @@ def test_a_cross_rhythm_does_not_bend_the_beat():
     steady = np.arange(300) * 0.36
     heard = np.concatenate([steady[:120], steady[120] + np.arange(24) * 0.48, steady[152:]])  # 32 beats heard as 24
     assert np.allclose(_fill_beats(heard), steady, atol=0.01)
+
+
+def test_half_time_bars_start_where_the_song_says():
+    chords = [Chord(i, "maj") for i in range(12)]
+    for pair in (0, 1):
+        a = Analysis(bpm=200.0, beats=np.arange(48) * 0.3, downbeat=0, key_root=0, mode="major", chords=chords, duration=14.4, pair=pair)
+        half = retime(a, 1.0, 0, 0.5)
+        assert half.bars()[0][0] == a.bars()[pair][0]
+        assert half.chords[0].root == chords[pair].root and half.chords[1].root == chords[pair + 2].root
+        assert retime(a, 1.1).pair == pair
