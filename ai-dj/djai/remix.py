@@ -1106,7 +1106,11 @@ def cut_points(runs: list[tuple[float, float, float]], lines: list[tuple[float, 
             if back and at - lead < free - 0.01 and lead <= bar:  # is the line before it worth giving up for this one?
                 shift = runs[k - 1][0] - runs[k - 1][1]
                 last = [(p, q) for p, q in lines if back[0] <= p < back[1] and p + shift >= at - 1.5 * bar and q + shift > at - lead]
-                if last and last[0][0] > back[0] + 0.1 and last[0][0] + shift <= at - lead + 0.05:
+                said, lost = (at - lead - last[0][0] - shift, last[0][1] + shift - (at - lead)) if last else (0.0, 0.0)
+                if last and said > max(0.35 * bar, 1.5 * lost):  # only the ring of its last word is in the way
+                    out[-1] = (back[0], at - lead - 0.01 - shift, True)
+                    free = at - lead - 0.01
+                elif last and last[0][0] > back[0] + 0.1 and last[0][0] + shift <= at - lead + 0.05:
                     out[-1] = (back[0], last[0][0] - 0.03, False)
                     free = last[0][0] - 0.03 + shift
             if lead <= (2 if at - free > 3 * bar else 1) * bar and at - lead >= free - 0.01:
@@ -1134,6 +1138,8 @@ def cut_points(runs: list[tuple[float, float, float]], lines: list[tuple[float, 
                     room -= min(bar, following[1] - first if first < following[1] else 0.0)
             if tail <= min(room, bar) and (tail <= head or head > 1.5 * bar):
                 end = min(line[1] + 0.05, limit + max(room, tail if k + 1 == len(runs) else 0.0))
+            elif room < tail <= bar and head > max(0.35 * bar, 1.5 * tail):  # all but the ring of its last word is said: never throw that line away
+                end, chopped = limit + max(room, 0.0), True  # (which only means a longer fade)
             elif head <= 1.5 * bar and line[0] > start + 0.1:
                 end = line[0] - 0.03
             elif tail <= min(room, 2 * bar):
@@ -1142,6 +1148,8 @@ def cut_points(runs: list[tuple[float, float, float]], lines: list[tuple[float, 
                 near = [g for g in gaps if max(start + 0.3, end - bar) <= g[0] <= min(line[1], end + min(room, bar / 2))]
                 chopped = chopped or not near
                 end = min(near, key=lambda g: 0.7 * abs(g[0] - limit) / bar + g[1], default=(end, 1))[0]
+                if end < limit - 0.3 * bar:  # what follows that dip is one held word ("...you're DOWN"): sing it, and let it fade on the bar line
+                    end, chopped = max((g[0] for g in near if g[0] > limit - 0.3 * bar), default=limit), True
         end = max(end, start)
         out.append((start, end, chopped))
         free = end + at - src

@@ -802,3 +802,15 @@ def test_a_pick_up_belongs_to_the_bar_it_leads_into():
     sung += [(20.0 + 0.5 * i, 20.3 + 0.5 * i, w) for i, w in enumerate("nobody ever sings these other ones again".split())]
     hook = words.hook(sorted(sung), bars)
     assert hook[4] > 0 and hook[16] > 0 and hook[3] == 0 and hook[15] == 0
+
+
+def test_the_last_line_before_a_drop_is_never_thrown_away():
+    """"You're up, then you're down", held a little past the bar line, with her chorus coming in on the drop."""
+    runs = [(100.0, 20.0, 16.0), (116.0, 20.0, 16.0)]  # the build, then the chorus again from its pick-up
+    lines = [(19.6, 25.0), (26.0, 33.0), (33.8, 36.4)]
+    (_, end, _), (again, _, _) = remix.cut_points(runs, lines, 2.0, 300.0)
+    assert end >= 35.4  # down to the held end of the last word
+    assert end + 80.0 <= again + 96.0 + 0.02  # and not into the next stretch
+    # the same without a breath anywhere: the last dip is just before "down"
+    (_, end, _), _ = remix.cut_points(runs, [(10.0, 60.0)], 2.0, 300.0, [(30.0, 0.2), (33.0, 0.2), (34.7, 0.1)])
+    assert end >= 35.9
