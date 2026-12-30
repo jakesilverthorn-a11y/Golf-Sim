@@ -68,6 +68,7 @@
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
   .two label > span { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
   label.row { grid-template-columns: 118px 1fr 76px; margin: 7px 0; }
+  label.row.chorus { grid-template-columns: 118px 1fr auto; }
   label.row output.auto { color: var(--muted); }
   .producer { display: flex; gap: 8px; }
   .producer input { flex: 1; }
@@ -146,6 +147,7 @@
       </div>
       <div class="chords" id="sChords"></div>
       <audio id="orig" controls></audio>
+      <label class="row chorus" title="For dance styles: the drops are built from the chorus. Leave empty to have it found."><span>Chorus starts at</span><input type="text" id="chorus" data-k="chorus" placeholder="found for you, or type 0:45, 1:46"><button class="btn" id="chorusHere" type="button">Add player position</button></label>
       <div id="prep" hidden><div class="bar green"><i></i></div><div class="status"><span class="grow" id="prepText"></span></div></div>
     </div>
   </section>
@@ -508,6 +510,7 @@ function collectParams() {
 async function applyParams(p, withParts = true) {
   for (const el of controls()) {
     const v = getPath(p, el.dataset.k);
+    if (el.id === "chorus" && v === undefined) continue;  // about the song, not the style: presets leave it alone
     writeControl(el, v === undefined ? (el.type === "checkbox" ? false : null) : v);
   }
   if (!p.eq) ["eq.0", "eq.1", "eq.2"].forEach((k) => writeControl(document.querySelector(`[data-k="${k}"]`), 0));
@@ -529,13 +532,13 @@ function refreshPresets() {
 $("savePreset").addEventListener("click", () => {
   const name = prompt("Name this preset:", state.title || [state.genre, state.mode !== "none" ? state.mode : "", state.voice !== "natural" ? state.voice : ""].filter(Boolean).join(" + ") || "my remix");
   if (!name) return;
-  const p = collectParams(); delete p.mashup_id; state.presets[name] = p;
+  const p = collectParams(); delete p.mashup_id; delete p.chorus; state.presets[name] = p;
   fetch("/api/presets", json({ presets: state.presets })); refreshPresets(); $("presetList").value = name;
 });
 $("presetList").addEventListener("change", () => {
   const p = state.presets[$("presetList").value]; if (p) applyParams(p);
 });
-$("resetAll").addEventListener("click", () => { state.title = ""; $("planOut").textContent = ""; applyParams({}); });
+$("resetAll").addEventListener("click", () => { state.title = ""; $("planOut").textContent = ""; applyParams({ chorus: "" }); });
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 $("surprise").addEventListener("click", async () => {
   const o = state.opts, genres = o.genres.map((g) => g.name);
@@ -622,6 +625,7 @@ async function openSong(request, name) {
   const r = await request;
   if (!r.ok) { const e = await r.json().catch(() => ({})); drop.textContent = `${e.error || "Could not read that file."} Click to choose another.`; return; }
   const d = await r.json();
+  if ($("sName").textContent !== d.analysis.name) $("chorus").value = "";  // it belongs to the song that was loaded before
   state.song = d.id; state.songName = name.replace(/\.[^.]+$/, ""); state.analysis = d.analysis;
   const a = d.analysis;
   $("sName").textContent = a.name; $("sBpm").textContent = a.bpm; $("sKey").textContent = a.key; $("sDur").textContent = a.duration_sec;
@@ -630,6 +634,11 @@ async function openSong(request, name) {
   drop.textContent = state.desktop ? "Click to open another song, or drop one here" : "Drop another song to replace";
   updateGo(); watchPrep(d.preparing);
 }
+const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+$("chorusHere").addEventListener("click", () => {
+  const have = $("chorus").value.split(/[\s,;]+/).filter(Boolean), now = mmss($("orig").currentTime);
+  writeControl($("chorus"), [...(have.length < 2 ? have : have.slice(1)), now].filter((t, i, all) => all.indexOf(t) === i).join(", ")); updateGo();
+});
 const clock = (s) => (s >= 90 ? `about ${Math.round(s / 60)} minutes` : s >= 50 ? "about a minute" : `about ${Math.max(5, Math.ceil(s / 5) * 5)} seconds`);
 async function watchPrep(job) {  // the app takes the song apart as soon as it is loaded
   const mine = ++state.prep; $("prep").hidden = !job;
@@ -673,7 +682,7 @@ $("go").addEventListener("click", () => {
 });
 async function start(body, label) {
   if (state.job) return;
-  const { id, mashup_id, ...last } = body;
+  const { id, mashup_id, chorus, ...last } = body;
   fetch("/api/presets", json({ last }));
   $("problem").textContent = ""; $("go").disabled = true; busy(true); $("work").hidden = false; $("logBox").hidden = false;
   $("work").querySelector("i").style.width = "0"; $("workText").textContent = "Starting…"; $("cancel").disabled = false;
@@ -755,7 +764,7 @@ function addResult(r, fresh) {
   el.querySelector("b").textContent = `${r.song} → ${r.label}`;
   const actions = el.querySelector(".actions"), audio = el.querySelector("audio"), cv = el.querySelector("canvas");
   const add = (box, text, fn, cls = "btn") => { const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = text; b.addEventListener("click", () => fn(b)); box.append(b); return b; };
-  add(actions, "Use these settings", () => { applyParams(r.params); scrollTo({ top: 0, behavior: "smooth" }); });
+  add(actions, "Use these settings", () => { applyParams({ ...r.params, chorus: (state.songName === r.song && r.params.chorus) || "" }); scrollTo({ top: 0, behavior: "smooth" }); });
   add(actions, "Delete", async (b) => {
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Really delete?"; setTimeout(() => { b.dataset.sure = ""; b.textContent = "Delete"; }, 3000); return; }
     audio.pause(); audio.removeAttribute("src"); audio.load();
@@ -769,6 +778,11 @@ function addResult(r, fresh) {
   else { const a = document.createElement("a"); a.className = "btn primary"; a.textContent = "Download"; a.href = r.url; a.download = fileName; actions.append(a); }
   el.querySelector(".hint").textContent = `${s.original.bpm} → ${s.result.bpm} BPM · ${s.result.key} · ${Math.floor(s.result.duration_sec / 60)}:${String(Math.round(s.result.duration_sec % 60)).padStart(2, "0")}`;
   for (const n of s.notes) { const li = document.createElement("li"); li.textContent = n; el.querySelector(".rnotes").append(li); }
+  if ((s.choruses || []).length) {
+    const li = document.createElement("li"), at = s.choruses.map(mmss).join(" and ");
+    li.textContent = `Drops made from the chorus at ${at} of the song. If that is not where it starts, type the right times under the song and press Transform again.`;
+    el.querySelector(".rnotes").prepend(li); el.querySelector(".hint").textContent += ` · chorus at ${at}`;
+  }
   audio.src = r.url;
   const from = (t) => { const go = () => { audio.currentTime = t; audio.play().catch(() => {}); }; audio.readyState ? go() : (audio.addEventListener("loadedmetadata", go, { once: true }), audio.load()); };
   const draw = () => drawWave(cv, s, audio.currentTime || 0);
@@ -780,7 +794,7 @@ function addResult(r, fresh) {
   for (const [name, change] of TWEAKS) {
     const b = add(tw, name, () => {
       if (!state.song || state.songName !== r.song) { $("problem").textContent = `Load "${r.song}" again first, then press "${name}".`; $("problem").scrollIntoView({ block: "center" }); return; }
-      const p = JSON.parse(JSON.stringify(r.params)); change(p, s); applyParams(p);
+      const p = JSON.parse(JSON.stringify(r.params)); p.chorus = p.chorus || ""; change(p, s); applyParams(p);
       start({ ...p, id: state.song }, `${r.label.replace(/,? (more|less) .*| \(.*\)$/i, "")}, ${name.toLowerCase()}`);
     });
     b.dataset.tweak = "1"; b.disabled = !!state.job;

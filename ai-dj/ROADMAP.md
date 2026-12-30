@@ -6,6 +6,7 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## Waiting to hear back
 
+- House, techno, garage, dubstep and eight more with their own drop sounds: measured, not heard.
 - Drops that use each song's own instruments and rhythm (*Drop sound*).
 - The drop rebuilt from two DJ sets, and the new Country EDM style.
 - The rebuilt drop (EDM and Avicii style) and looser vocal phrasing: measured against a hit remix, not heard.
@@ -14,20 +15,26 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## Next
 
-0. **Chorus starts.** The lyrics now help, but it is not solved: of 6 starts in 3 unseen songs, 4 are right (2 by sound
-   alone). Rock, soul and songs whose hook is one closing line still miss by a few bars. Judge changes on songs
-   that were not used to tune them: a version that scored 10 of 12 on familiar songs gained nothing on new ones.
-   Listening for the words adds 10-30 s to a remix; keep them with the saved stems.
-1. **Preview.** Hear about 30 seconds around the first drop before waiting for the whole remix.
-2. **Progress and Cancel** for a remix, with time left.
+1. **Chorus starts.** The weakest part. On seven songs never used for tuning (14 starts), sound plus the hook line put
+   6 within 1.3 bars of the truth and 10 within two; sound alone 6 and 8. "The longest passage of words sung twice"
+   looked like a clear win on tuned songs and on the first four new ones, then lost it all on the last three
+   (5 and 9 in total), so it was taken out. An eighth song was left out: nobody could say from its words what the chorus was.
+   When it is wrong, the user can type where the chorus starts; one time is enough, the other is found from it.
+2. **Preview.** A change to a remix now takes about 40 s instead of 90, so a separate 30-second preview matters less.
 3. **Beat feel in dance verses.** Beats are heard 30-50 ms late against the grid in EDM and
    progressive house verses (tropical: 5 ms). Find out if it is the song's own slow strings or a real lag.
-4. **More forms from research.** House, trance and future bass still use the older festival drop.
-5. **Change one thing.** Tell the producer "more bass" or "shorter intro" about the last remix.
-6. **Remix history** that survives closing the app.
+4. **Techno** has no published breakdown behind its drop yet; the other club styles do or use only their own instruments.
+5. **Windows build** of the packaged app has never been run by us; the Linux one passes its self-test.
 
 ## Done
 
+- "Chorus starts at": say where the chorus is when the app guesses wrong.
+- Twelve club styles have drops that arrive, grow after eight bars and use their own sounds, not the same saws.
+- Drops are finished like club records: tone and loudness against 65 drops from two DJ sets, no clipping in MP3s.
+- Progress with time left, Cancel, saved remixes and presets, "play the drop", "change one thing" buttons.
+- Changing a remix reuses the slow work; the lyrics are kept beside the stems.
+- Damaged, silent and too short files get a plain message.
+- Updating with the install line also brings new parts the app needs (it could miss them before).
 - The chorus is found by its words: lines that come back, and the song's title.
 - Drops matched to the song: instruments, rhythm, tuning.
 - Fast songs keep one speed: passages the beat detector counted in half time used to play twice as fast.

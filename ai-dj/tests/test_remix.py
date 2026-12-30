@@ -441,7 +441,7 @@ def test_drop_ends_on_a_hit():
     assert {"clubkick", "bass"} <= at(23) and {"impact", "crash", "sub", "supersaw"} <= at(24) and "clubkick" not in at(24)
 
 
-def _choruses(parts, hook=None, passages=()):
+def _choruses(parts, hook=None, told=()):
     """Eight bars per part, sung to the tune of that number (None: not sung), over a band at one level."""
     sr, bar = 22050, 2.0
     t = np.arange(int(bar / 8 * sr)) / sr
@@ -459,7 +459,7 @@ def _choruses(parts, hook=None, passages=()):
     beats = np.arange(64 * 4 + 1) * bar / 4
     a = Analysis(bpm=120.0, beats=beats, downbeat=0, key_root=0, mode="major", chords=[Chord(0, "maj")] * 64, duration=n / sr)
     sections, first, bars = remix.plan_sections(stems, sr, a, True)
-    return sections, remix.find_choruses(stems, sr, a, bars, first, sections, hook, passages)
+    return sections, remix.find_choruses(stems, sr, a, bars, first, sections, hook, told)
 
 
 def test_chorus_is_the_part_that_comes_back_not_the_loud_part():
@@ -478,9 +478,12 @@ def test_the_words_tell_a_chorus_from_a_verse_that_also_comes_back():
     assert [lo for lo, _ in _choruses(parts, hook)[1]] == [16, 48]
 
 
-def test_the_longest_words_sung_twice_point_at_the_chorus():
+def test_the_user_knows_best_where_the_chorus_is():
     parts = [None, 1, 9, 2, 3, 1, 9, 5]
-    assert [lo for lo, _ in _choruses(parts, None, [(32.2, 96.2, 14.0), (16.0, 80.0, 6.5)])[1]] == [16, 48]
+    starts = lambda told: [lo for lo, _ in _choruses(parts, told=told)[1]]  # noqa: E731
+    assert starts([26, 50]) == [26, 50] and starts([50, 26]) == [26, 50]  # to the bar, even where nothing repeats
+    assert starts([16]) == [16, 48] and starts([40]) == [8, 40]  # one is enough: the other is where the same thing comes back
+    assert starts([500])[-1] <= 56 and starts([24, 25])[0] in (24, 0)  # beyond the end, and the same place twice
 
 
 def test_a_short_chorus_still_gets_a_full_build():
@@ -520,3 +523,26 @@ def test_the_steady_grid_remembers_where_half_time_bars_start():
     a = Analysis(bpm=200.0, beats=np.arange(60) * 0.3, downbeat=0, key_root=0, mode="major", duration=17.0, pair=1)
     stems = {k: np.zeros((2, int(17 * SR)), dtype=np.float32) for k in ("vocals", "other")}
     assert remix.warp_stems(stems, SR, a, 1.1, 0)[1].pair == 1
+
+
+def test_every_dance_style_drops_on_its_own_sounds():
+    S = remix.Section
+    secs = [S(0, 8, 1, kind="verse"), S(8, 16, 2, kind="lift"), S(16, 24, 2, True, kind="build"), S(24, 40, 3, kind="drop"), S(40, 56, 3, kind="drop"), S(56, 58, 1, kind="ring")]
+    heard = {}
+    for name in remix.DROPS:
+        g = genres.get(name)
+        assert g.form == "festival" and g.category == "Electronic"
+        parts = remix._club_parts(g.layers, secs, [], g.form, genre=name)
+        first, later = ({(l.sound, l.pattern) for l in parts if b in l.bars} for b in (26, 34))
+        assert first < later or later - first  # the second half brings something new
+        heard[name] = frozenset(first)
+    assert len(set(heard.values())) == len(heard)
+    assert not any(s == "supersaw" for n in ("house", "techno", "ukgarage", "dnb", "chiptune") for s, _ in heard[n])
+
+
+def test_the_last_drop_of_a_bass_style_is_not_a_copy():
+    S = remix.Section
+    secs = [S(0, 8, 2, True, kind="build"), S(8, 24, 3, kind="drop"), S(24, 32, 2, True, kind="build"), S(32, 48, 3, kind="drop")]
+    parts = remix._club_parts(genres.get("dubstep").layers, secs, [], "festival", genre="dubstep")
+    at = lambda b: {l.pattern for l in parts if l.sound == "wobble" and b in l.bars}  # noqa: E731
+    assert at(9) == at(8) and at(33) != at(9) and at(33)

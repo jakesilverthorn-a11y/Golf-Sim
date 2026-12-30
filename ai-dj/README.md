@@ -21,6 +21,10 @@ second song, and layer in new instruments that follow the song's beat and chords
 | **Mix & output** | 3-band EQ, low/high cut, stereo width, loudness, fades, DJ intro/outro bars, start/end, MP3/WAV/FLAC |
 | **AI** | the AI producer turns "sad slowed country version with a deep voice" into all of the above; Claude designs new genres; MusicGen re-performs the song |
 
+The app shows how far a remix is and how long is left, and you can cancel it. Finished remixes stay in
+the app after you close it (the last 30). **Play the drop** jumps to the best part, and buttons such as
+**More bass** or **Faster** change one thing about a remix in about half the time of the first.
+
 In the app you can also save your own presets, hit **Surprise me** for a random
 combination, and click **Use these settings** on any result to go back to it.
 
@@ -61,6 +65,8 @@ combination, and click **Use these settings** on any result to go back to it.
    over the full drop. The build has rolling drums and no bass, and the second drop is longer.
    The chorus is found by what comes back (words, tune, chords), and the singer only ever starts and
    stops between lines, or between words when a line is too long.
+   It guesses wrong on some songs. Every remix says which chorus it used, and *Chorus starts at* under the song
+   (`--chorus 0:45,1:46`) puts it right.
 5. **Re-voice.** The vocals can be pitch-shifted with or without their formants, auto-tuned
    to the song's key, harmonised in key, vocoded against the chords, and more.
 6. **Colour.** Genre effects: sidechain pumping for EDM, vinyl crackle for lo-fi, slap-back
@@ -213,6 +219,8 @@ effects and feed them back with `--preset`.
 | `djai/pipeline.py` | remix types, effects list, and the whole chain |
 | `djai/claude.py` | how the app talks to Claude: time limits, form limits, plain errors |
 | `djai/words.py` | writes down the lyrics and finds the hook, so the drop follows the real chorus |
+| `djai/progress.py` | stages, time left and Cancel |
+| `djai/library.py` | saved remixes, presets and last settings, stored per user |
 | `djai/palette.py` | hears which instruments a song uses and chooses the drop's sounds and rhythm |
 | `djai/timing.py` | finds sung syllables and nudges them onto the beat |
 | `djai/producer.py` | AI producer: plain words to settings (Claude) |

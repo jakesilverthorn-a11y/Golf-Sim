@@ -36,3 +36,13 @@ def test_club_master_sets_the_drop_level_and_keeps_the_verse_quieter():
     db = lambda x: 20 * np.log10(np.sqrt(np.mean(x.mean(0) ** 2)))  # noqa: E731
     assert abs(db(out[:, n:]) + 10) < 1.5 and db(out[:, :n]) < db(out[:, n:]) - 6
     assert np.isfinite(out).all() and np.abs(out).max() <= 1.0
+
+
+def test_cymbals_are_wide_and_lose_nothing_in_mono():
+    from djai.instruments import AIRY, _render_voice, render_note
+
+    for sound in AIRY:
+        x, one = render_note(sound, 44100, (), 0.3), _render_voice(sound, 44100, (), 300)
+        assert np.allclose(x.mean(axis=0), one * 0.7071, atol=1e-5)
+        side = (x[0] - x[1]) / 2
+        assert -10 < 10 * np.log10(np.mean(side**2) / np.mean(x.mean(axis=0) ** 2)) < 0

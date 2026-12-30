@@ -100,3 +100,26 @@ class Tracker:
                 json.dump({k: round(v, 2) for k, v in known.items()}, f)
         except OSError:
             pass
+
+
+class Mistake(ValueError):
+    """Something the user typed can't be used. The message is a full sentence for them."""
+
+
+def times(text) -> list[float]:
+    """Clock times someone typed, in seconds: "0:45, 1:46", "45 106" or [45, 106]."""
+    if not text:
+        return []
+    if isinstance(text, (list, tuple)):
+        return sorted(float(t) for t in text)
+    out = []
+    for word in str(text).replace(",", " ").replace(";", " ").replace(" and ", " ").split():
+        parts = word.split(":")
+        try:
+            values = [float(x) for x in parts]
+        except ValueError:
+            values = [-1.0]
+        if len(values) > 3 or min(values) < 0 or not all(v < 1e6 for v in values):
+            raise Mistake(f"'{word}' is not a time. Write when the chorus starts like 1:05.")
+        out.append(sum(v * 60 ** i for i, v in enumerate(reversed(values))))
+    return sorted(out)

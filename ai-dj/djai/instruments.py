@@ -805,11 +805,28 @@ def bar_energy(y: np.ndarray, sr: int, analysis: Analysis) -> np.ndarray:
 
 LOWEST_BASS = 41.0  # Hz (low E). Lower roots vanish on most speakers, so they play an octave up
 WIDE = {"supersaw", "anthem", "softlead", "pad", "strings", "choir", "pluck", "lead", "organ", "brass", "rhodes", "piano", "warmpiano"}
+AIRY = {"hat": 0.7, "openhat": 0.8, "ride": 0.8, "crash": 0.9, "shaker": 0.8, "tambourine": 0.8, "clap": 0.5}  # cymbals fill the room; in one spot they leave the top of a mix mono
+
+
+@lru_cache(maxsize=64)
+def _around(sound: str, sr: int, ms: int, amount: float) -> np.ndarray:
+    """Spread a hiss to both ears. What the ears hear differently cancels out in mono, so nothing is lost there."""
+    x = _render_voice(sound, sr, (), ms)
+    side = np.concatenate([x, np.zeros(int(0.02 * sr), dtype=x.dtype)])
+    for late in (1.7, 3.1, 4.7):  # all-passes: the same tone, its waves shuffled in time
+        d = int(late * sr / 1000)
+        b, a = np.zeros(d + 1), np.zeros(d + 1)
+        b[0], b[d], a[0], a[d] = -0.6, 1.0, 1.0, -0.6
+        side = signal.lfilter(b, a, side)
+    side = side[: len(x)] * np.minimum(1.0, np.arange(len(x), 0, -1) / (0.005 * sr)) * amount
+    return np.stack([x + side, x - side]).astype(np.float32)
 
 
 def render_note(sound: str, sr: int, freqs: tuple[float, ...], dur: float) -> np.ndarray:
     """One note in stereo. Wide sounds are played twice, a few cents apart, one for each ear."""
     ms = max(10, int(round(dur * 100)) * 10)
+    if sound in AIRY:
+        return _around(sound, sr, ms, AIRY[sound]) * 0.7071
     if sound not in WIDE:
         x = _render_voice(sound, sr, tuple(round(f, 2) for f in freqs), ms)
         return np.stack([x, x]) * 0.7071

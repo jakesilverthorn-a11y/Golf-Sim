@@ -159,6 +159,7 @@ class TransformOptions:
     # the original recording
     closeness: float = 0.75  # how near the singer sounds: 1 = right at your ear, 0 = as far off as the record
     drop_sound: str = "match"  # "match" = instruments heard in the song, "style" = the style's own, or a name from palette.FAMILIES
+    chorus: list[float] = field(default_factory=list)  # seconds into the song where choruses start; empty = find them
     timing: float = 0.85  # how firmly the singer's words are pulled onto the new beat (0 = as sung)
     voice: VoiceOptions | None = None
     stems: dict[str, float] = field(default_factory=dict)  # vocals/drums/bass/other gain overrides
@@ -200,6 +201,7 @@ class TransformResult:
     rate: float
     notes: list[str]
     sections: list[dict] = field(default_factory=list)  # {"name", "start", "end"} in seconds
+    choruses: list[float] = field(default_factory=list)  # where the drops' choruses start in the original song
 
     def _peaks(self, count: int = 600) -> list[float]:
         mono = np.abs(self.audio).max(axis=0)
@@ -213,6 +215,7 @@ class TransformResult:
             "tempo_rate": round(self.rate, 3),
             "notes": self.notes,
             "sections": self.sections,
+            "choruses": [round(t, 1) for t in self.choruses],
             "peaks": self._peaks(),
         }
 
@@ -260,7 +263,7 @@ def choose_rate(bpm: float, lo: float, hi: float) -> tuple[float, float]:
 
 
 def _resolve_genre(opts: TransformOptions) -> Genre | None:
-    g = opts.genre
+    g = get_genre(opts.genre) if isinstance(opts.genre, str) else opts.genre
     as_genre = lambda x: get_genre(x) if isinstance(x, str) else x  # noqa: E731
     drums_from, music_from = as_genre(opts.drums_from), as_genre(opts.instruments_from)
     if g is None and (drums_from or music_from):
@@ -411,7 +414,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
     if changed:
         notes.append("original stems: " + ", ".join(changed))
 
-    club, plan = False, []
+    club, plan, used = False, [], []
     if rebuild:
         style = g if g and intensity > 0 else Genre("custom", "", (0, 0), [], category="Custom")
         builds = opts.builds if opts.builds is not None else style.builds
@@ -422,7 +425,8 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
             voice=revoice if voice_opts else None, overlay=style is not g,
             words=lambda: [(p / sped, q / sped, w) for p, q, w in splitter.words_of(sung, sr, say)],
             closeness=min(1.0, max(0.0, opts.closeness)), timing=min(1.0, max(0.0, opts.timing)), fixed=frozenset(by_hand), palette=colours,
-            title=opts.title, say=say, notes=notes)
+            title=opts.title, chorus=[(t - opts.start) / sped for t in opts.chorus if t >= opts.start], found_at=used, say=say, notes=notes)
+        used = [t * sped + opts.start for t in used]
         if any(x.kind == "drop" for x in plan):
             club = True
             drops = [x for x in plan if x.kind == "drop"]
@@ -513,7 +517,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
                              drop_db=opts.loudness + (3.3 if easy else 4.8), strength=0.4 if easy else 0.75)
     else:
         out = fx.master(mix, sr, target_rms_db=opts.loudness, glue=1.25 if rebuild else 2.0)  # a remix's own dynamics are deliberate
-    return TransformResult(audio=out, sr=sr, original=original, final=final, rate=rate, notes=notes, sections=_map(plan, final, out.shape[1] / sr))
+    return TransformResult(audio=out, sr=sr, original=original, final=final, rate=rate, notes=notes, sections=_map(plan, final, out.shape[1] / sr), choruses=used)
 
 
 NAMES = {"intro": "Break", "verse": "Verse", "lift": "Lift", "build": "Build", "drop": "Drop", "end": "Ending", "ring": "Ending", "dj": "DJ mix"}

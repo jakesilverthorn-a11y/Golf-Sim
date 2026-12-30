@@ -120,3 +120,26 @@ def test_only_settings_that_need_it_take_the_song_apart():
     assert _needs_stems({"genre": "edm"}) and _needs_stems({"voice": {"preset": "robot"}}) and _needs_stems({"stems": {"drums": 0}})
     assert _needs_stems({"mode": "instrumental"}) and _needs_stems({"mode": "extended"})
     assert not _needs_stems({"mode": "nightcore", "voice": {"preset": "natural", "harmony": "none"}, "stems": {"vocals": 1}})
+
+
+def test_times_are_read_the_way_people_write_them():
+    from djai.progress import times
+
+    assert times("1:46, 0:45") == [45, 106] and times("45 and 1:46.5") == [45, 106.5]
+    assert times("") == times(None) == [] and times([106, 45]) == [45, 106] and times("1:02:03") == [3723]
+    for bad in ("chorus", "1:x", "-5", "1:2:3:4", "nan"):
+        with pytest.raises(ValueError, match="1:05"):
+            times(bad)
+
+
+def test_failures_are_explained_in_plain_sentences():
+    import errno
+
+    from djai.claude import explain
+    from djai.progress import times
+
+    with pytest.raises(ValueError) as e:
+        times("soon")
+    assert explain(e.value) == "'soon' is not a time. Write when the chorus starts like 1:05."
+    assert "memory" in explain(MemoryError()) and "disk is full" in explain(OSError(errno.ENOSPC, "x"))
+    assert "KeyError" in explain(KeyError("tempo"))  # the rest still says what it was, for whoever reads the log

@@ -11,6 +11,7 @@ import time
 from . import genres as genre_lib
 from .instruments import VOICES, Layer, default_layer
 from .palette import FAMILIES
+from .progress import times
 
 
 def parse_layer(spec: str) -> Layer:
@@ -88,7 +89,7 @@ def cmd_transform(args) -> None:
         raise SystemExit("--eq expects low,mid,high in dB, e.g. 3,0,-2")
     opts = TransformOptions(
         genre=genre, mode=args.mode, bpm=args.bpm, tempo=args.tempo, semitones=args.pitch, varispeed=args.varispeed,
-        drums_from=args.drums_from, instruments_from=args.instruments_from, intensity=args.intensity, closeness=args.closeness, timing=args.timing, drop_sound=args.drop_sound,
+        drums_from=args.drums_from, instruments_from=args.instruments_from, intensity=args.intensity, closeness=args.closeness, timing=args.timing, drop_sound=args.drop_sound, chorus=times(args.chorus),
         swing=args.swing, builds=args.builds, voice=voice, stems=_pairs(args.stem, "stem"), separation=args.separation,
         add=[parse_layer(s) for s in args.add], remove_drums=args.no_drums,
         mashup=mashup, mashup_part=args.mashup_part, mashup_level=args.mashup_level,
@@ -176,6 +177,7 @@ def main(argv=None) -> None:
     r.add_argument("--varispeed", type=float, default=0.0, help="speed AND pitch together in semitones, like a turntable")
     r.add_argument("--drums-from", help="genre mash-up: take the drums from this genre (e.g. -g country --drums-from trap)")
     r.add_argument("--instruments-from", help="genre mash-up: take the instruments from this genre")
+    r.add_argument("--chorus", default="", help="where the choruses start in the song, such as 0:45,1:46 (default: found automatically)")
     r.add_argument("--closeness", type=float, default=0.75, help="how near the singer sounds, 0..1: removes the recording's own echo (default 0.75)")
     r.add_argument("--drop-sound", default="match", choices=("match", "style", *FAMILIES),
                    help="instruments for the drop: match = the ones heard in the song (default), style = the style's own, or pick a family")

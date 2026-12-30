@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import errno
+
 from pydantic import BaseModel, ConfigDict
+
+from .progress import Mistake
 
 MODEL = "claude-opus-5-5"
 TIMEOUT = 90.0  # seconds per attempt; the library's own default is ten minutes, three times over
@@ -61,4 +65,10 @@ def explain(e: Exception) -> str:
             return "Your Anthropic account is over its limit right now. Wait a minute and try again."
         if e.status_code >= 500:
             return "Claude is busy right now. Please try again in a minute."
-    return f"{type(e).__name__}: {e}"
+    if isinstance(e, Mistake):
+        return str(e)
+    if isinstance(e, MemoryError):
+        return "Your computer ran out of memory. Close other programs and try again."
+    if isinstance(e, OSError) and e.errno == errno.ENOSPC:
+        return "Your disk is full. Delete some old remixes or other files and try again."
+    return f"Something went wrong in the app ({type(e).__name__}: {e})."

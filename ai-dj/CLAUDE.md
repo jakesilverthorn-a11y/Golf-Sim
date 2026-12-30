@@ -32,6 +32,14 @@ djai transform song.mp3 -g avicii -o out.mp3
 - The beat detector changes its count inside fast songs (200 here, 100 there) and can follow a cross-rhythm.
   Unfixed, whole passages play at double speed on the steady grid. `_fill_beats` and `_bridge` repair it; check
   that no gap in `Analysis.beats` strays more than 15% from the median. Bass hits on the beat are good evidence.
+- Loudness and tone of a drop: `effects.club_master`, aimed at 65 drops from two DJ sets (medians of the drop's total:
+  30-60 Hz -6, 60-120 -7, 120-250 -11, 250-500 -11, 0.5-1k -10, 1-2k -12, 2-4k -14, 4-8k -16, 8k+ -19 dB; step into
+  the drop 2.3 dB, range 1-4.2; peak to average 8.9). Whatever the limiter takes from the drops, the rest gives up too.
+- The user can say where the chorus starts (`TransformOptions.chorus`, the box under the song, `--chorus`). That always wins.
+- Each club style's lead and chords are in `remix.DROPS`; without that they all sounded like one festival track.
+- `_render_voice` and `match_gain` are cached: clear them when comparing two versions of an instrument in one process.
+- Chorus finding: write down the true starts from the lyrics *before* running it, on songs never used for tuning, and
+  use at least seven. Four songs once said 7 of 8 where seven said 9 of 14, worse than what was there.
 - One song is not a test. "Young and Beautiful" has a chorus far louder than its verse, which hid that chorus
   detection failed on bands. Check arrangement changes on several styles; ccMixter has openly licensed songs
   with singing (keep them out of the repo). Six were used: country without a repeated word, pop, 165 BPM rock
