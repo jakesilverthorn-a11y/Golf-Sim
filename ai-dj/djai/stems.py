@@ -68,6 +68,11 @@ def separate(y: np.ndarray, sr: int, method: str = "auto", progress: Callable[[s
     return _remember(key, out) if cacheable else out
 
 
+def prepare(y: np.ndarray, sr: int, say=lambda m: None) -> None:
+    """Do the slow part of a remix ahead of time: the stems and the dry vocal."""
+    dry_vocal(separate(y, sr, progress=say)["vocals"], sr, say)
+
+
 def _pack(v: np.ndarray) -> tuple[np.ndarray, float]:
     peak = float(np.abs(v).max()) or 1.0
     return np.round(v / peak * 32767).astype(np.int16), peak
@@ -175,9 +180,9 @@ def _mdx(y: np.ndarray, name: str, say, what: str = "") -> np.ndarray:
     idx = np.arange(dim_t)[:, None] * hop + np.arange(n_fft)[None, :]
     shown = -1
     for i, s0 in enumerate(starts):
-        if (q := i * 4 // len(starts)) != shown:
+        if (q := i * 20 // len(starts)) != shown:
             shown = q
-            say(f"{what or 'isolating the ' + name}: {q * 25}%")
+            say(f"{what or 'isolating the ' + name}: {q * 5}%")
         chunk = pad[:, s0 : s0 + size]
         framed = np.pad(chunk, ((0, 0), (trim, trim)), mode="reflect")[:, idx] * win  # 2, T, n_fft
         X = sfft.rfft(framed, axis=-1, workers=-1)[:, :, :dim_f].transpose(0, 2, 1)

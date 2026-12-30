@@ -42,7 +42,10 @@ class Api:
 
     def save_result(self, file_name: str, suggested: str) -> str | None:
         """Ask where to save a finished mix and copy it there. Returns the saved path."""
-        src = os.path.join(self.workdir, os.path.basename(file_name))
+        from . import library
+
+        places = (library.folder(), self.workdir)
+        src = next((p for d in places if os.path.isfile(p := os.path.join(d, os.path.basename(file_name)))), "")
         if not os.path.isfile(src):
             return None
         out_dir = settings.status()["output_dir"]

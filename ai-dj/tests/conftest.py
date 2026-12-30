@@ -1,8 +1,10 @@
 import os
 import sys
+import tempfile
 
 import pytest
 
+os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp(prefix="djai-tests-")  # never the real settings, presets or remixes
 os.environ["DJAI_NO_MODELS"] = "1"  # tests run offline, with the signal-processing fallbacks
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

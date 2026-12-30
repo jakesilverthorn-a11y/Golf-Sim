@@ -13,8 +13,9 @@ from importlib import resources
 from flask import Flask, abort, jsonify, request, send_from_directory
 
 from . import genres as genre_lib
-from . import settings
+from . import library, settings
 from .instruments import CATEGORIES, DEFAULT_PARTS, VOICES, Layer, default_layer
+from .progress import PREPARE, SPLIT, STAGES, Cancelled, Tracker
 
 log = logging.getLogger("djai")
 ALLOWED = {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac", ".aiff", ".aif", ".opus", ".wma"}
@@ -28,6 +29,7 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
     os.makedirs(work, exist_ok=True)
     songs: dict[str, dict] = {}  # id -> {"path", "name", "analysis"}
     jobs: dict[str, dict] = {}
+    trackers: dict[str, dict] = {}  # job id -> {"tracker", "cancel"}
     lock = threading.Lock()
     rendering = threading.Lock()  # one remix at a time: two at once can use up all the memory
     settings.apply()
@@ -38,17 +40,17 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
         return songs[song_id]
 
     def _register(path: str, name: str) -> dict:
-        from .analysis import analyze
         from .audio import SR, load
+        from .pipeline import analyse_once
 
         try:
-            info = analyze(load(path), SR).summary()
+            info = analyse_once(load(path), SR).summary()
         except Exception as e:  # unreadable audio
             abort(400, f"could not read audio: {e}")
         info["name"] = name
         song_id = uuid.uuid4().hex[:12]
-        songs[song_id] = {"path": path, "name": name, "analysis": info}
-        return {"id": song_id, "url": f"/song/{song_id}", "analysis": info}
+        song = songs[song_id] = {"path": path, "name": name, "analysis": info, "ready": False}
+        return {"id": song_id, "url": f"/song/{song_id}", "analysis": info, "preparing": _prepare(song)}
 
     @app.get("/")
     def index():
@@ -143,21 +145,85 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
         path = _song(song_id)["path"]
         return send_from_directory(os.path.dirname(path), os.path.basename(path))
 
-    def _run(job_id: str, song_path: str, params: dict) -> None:
-        if rendering.locked():
-            with lock:
-                jobs[job_id]["log"].append("waiting for the remix before this one to finish")
-        with rendering:
-            _render(job_id, song_path, params)
-
-    def _render(job_id: str, song_path: str, params: dict) -> None:
-        job = jobs[job_id]
+    def _start(song: dict, work_on, stages) -> str:
+        """Run work_on(job, say) in the background. One at a time: two at once can use up all the memory."""
+        job_id = uuid.uuid4().hex[:12]
+        job = jobs[job_id] = {"status": "running", "log": [], "song": song["name"], "progress": 0.0, "left": None}
+        track = trackers[job_id] = {"tracker": None, "cancel": False}
+        seconds = float(song["analysis"].get("duration_sec") or 200)
 
         def say(msg: str) -> None:
-            with lock:
-                job["log"].append(msg)
+            if track["cancel"]:
+                raise Cancelled
+            if track["tracker"]:
+                track["tracker"].hear(msg)
+            with lock:  # "isolating the vocals: 45%" replaces its own 40%
+                log_ = job["log"]
+                head = msg.split(":")[0]
+                if log_ and msg.endswith("%") and log_[-1].endswith("%") and log_[-1].split(":")[0] == head:
+                    log_[-1] = msg
+                else:
+                    log_.append(msg)
 
-        try:
+        def run() -> None:
+            waited = rendering.locked()
+            if waited:
+                with lock:
+                    job["log"].append("waiting for the work before this to finish")
+            with rendering:
+                try:
+                    if waited and stages is not None:
+                        with lock:
+                            job["log"].clear()
+                    track["tracker"] = Tracker(seconds, stages() if callable(stages) else stages)
+                    say("starting")
+                    work_on(job, say)
+                    say("done")  # a last chance to notice Cancel
+                    track["tracker"].finish()
+                    with lock:
+                        job.update(status="done", progress=1.0, left=0)
+                except Cancelled:
+                    with lock:
+                        job.update(status="cancelled")
+                except SystemExit as e:
+                    with lock:
+                        job.update(status="error", error=str(e))
+                except Exception as e:
+                    from .claude import explain
+
+                    log.exception("the work on %s failed", job["song"])
+                    with lock:
+                        job.update(status="error", error=explain(e))
+
+        threading.Thread(target=run, daemon=True).start()
+        return job_id
+
+    def _cancel(job_id: str | None) -> None:
+        if job_id in trackers:
+            trackers[job_id]["cancel"] = True
+
+    def _prepare(song: dict) -> str | None:
+        """Take a song apart as soon as it is loaded, so that remixes of it start right away."""
+        from .models import runtime_available
+
+        if not runtime_available():
+            return None
+
+        def work_on(job, say):
+            from .audio import SR, load
+            from .stems import prepare
+
+            prepare(load(song["path"]), SR, say)
+            song["ready"] = True
+
+        for other in songs.values():  # only the newest song is worth the wait
+            if other is not song:
+                _cancel(other.get("preparing"))
+        song["preparing"] = _start(song, work_on, PREPARE)
+        return song["preparing"]
+
+    def _remix(song: dict, params: dict):
+        def work_on(job, say):
             from .audio import load, save
             from .pipeline import transform
 
@@ -171,46 +237,87 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
                 job["genre"] = genre.to_dict()
             mashup_path = songs.get(str(params.get("mashup_id") or ""), {}).get("path")
             opts = params_to_options(params, genre, load(mashup_path) if mashup_path else None)
-            opts.title = next((s["name"] for s in songs.values() if s["path"] == song_path), "")
-            result = transform(load(song_path), opts=opts, progress=say)
+            opts.title = song["name"]
+            result = transform(load(song["path"]), opts=opts, progress=say)
+            say("saving")
             ext = params.get("format") if params.get("format") in ("mp3", "wav", "flac") else "mp3"
-            name = f"{job_id}.{ext}"
-            save(os.path.join(work, name), result.audio, result.sr)
+            remix_id = uuid.uuid4().hex[:12]
+            name, summary = f"{remix_id}.{ext}", result.summary()
+            save(os.path.join(library.folder(), name), result.audio, result.sr)
+            kept = {k: v for k, v in params.items() if k not in ("id", "mashup_id", "label")}
+            library.add({"id": remix_id, "file": name, "song": os.path.splitext(song["name"])[0], "label": str(params.get("label") or "remix")[:120],
+                         "params": kept, "summary": summary})
             with lock:
-                job.update(status="done", url=f"/files/{name}", file=name, summary=result.summary())
-        except SystemExit as e:
-            with lock:
-                job.update(status="error", error=str(e))
-        except Exception as e:
-            from .claude import explain
-
-            log.exception("remix failed")
-            with lock:
-                job.update(status="error", error=explain(e))
+                job.update(url=f"/files/{name}", file=name, remix=remix_id, summary=summary)
+        return work_on
 
     @app.post("/api/transform")
     def start_transform():
         params = request.get_json(force=True) or {}
         song = _song(str(params.get("id", "")))
-        job_id = uuid.uuid4().hex[:12]
-        jobs[job_id] = {"status": "running", "log": [], "song": song["name"]}
-        threading.Thread(target=_run, args=(job_id, song["path"], params), daemon=True).start()
-        return jsonify({"job": job_id})
+        if not _needs_stems(params):  # nothing to wait for
+            _cancel(song.get("preparing"))
+        for other in songs.values():
+            if other is not song:
+                _cancel(other.get("preparing"))
+        needs = _needs_stems(params)
+        stages = lambda: [k for k in STAGES if (needs or k in ("analyse", "grid", "master")) and not (song.get("ready") and k in SPLIT)]  # noqa: E731
+        return jsonify({"job": _start(song, _remix(song, params), stages)})
 
     @app.get("/api/jobs/<job_id>")
     def job_status(job_id: str):
         job = jobs.get(job_id)
         if not job:
             abort(404)
+        tracker = trackers[job_id]["tracker"]
         with lock:
-            return jsonify(dict(job))
+            if tracker and job["status"] == "running":
+                job.update(tracker.state())
+            return jsonify(dict(job, cancelling=trackers[job_id]["cancel"]))
+
+    @app.post("/api/jobs/<job_id>/cancel")
+    def cancel_job(job_id: str):
+        if job_id not in jobs:
+            abort(404)
+        _cancel(job_id)
+        return jsonify({"ok": True})
+
+    @app.get("/api/remixes")
+    def list_remixes():
+        return jsonify([dict(r, url=f"/files/{r['file']}") for r in library.remixes()])
+
+    @app.delete("/api/remixes/<remix_id>")
+    def delete_remix(remix_id: str):
+        return jsonify({"ok": library.remove(remix_id)})
+
+    @app.get("/api/presets")
+    def get_presets():
+        return jsonify(library.presets())
+
+    @app.post("/api/presets")
+    def put_presets():
+        return jsonify(library.save_presets(request.get_json(force=True) or {}))
 
     @app.get("/files/<path:name>")
     def files(name: str):
-        return send_from_directory(work, os.path.basename(name))
+        name = os.path.basename(name)
+        return send_from_directory(library.folder() if os.path.isfile(os.path.join(library.folder(), name)) else work, name)
 
     app.config["WORKDIR"] = work
     return app
+
+
+def _needs_stems(p: dict) -> bool:
+    """Whether these settings take the song apart (a genre, a new voice, other parts) or only treat the whole mix."""
+    from .pipeline import MODES
+
+    mode = MODES.get(p.get("mode") or "none")
+    voice = {k: v for k, v in (p.get("voice") or {}).items() if v not in (None, "", 0, False, "none", "natural")}
+    voice.pop("harmony_level", None)
+    levels = [v for v in (p.get("stems") or {}).values() if v not in (None, "", 1, 1.0)]
+    return bool(p.get("genre") or p.get("style") or p.get("add") or p.get("layers") or p.get("drums_from") or p.get("instruments_from")
+                or voice or levels or p.get("no_drums") or p.get("intro_bars") or p.get("outro_bars")
+                or (mode and (mode.stems or mode.intro_bars or mode.outro_bars)))
 
 
 def _genre_json(g: genre_lib.Genre, full: bool = False) -> dict:

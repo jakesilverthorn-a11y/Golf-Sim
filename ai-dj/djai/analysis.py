@@ -172,6 +172,8 @@ def refine_with_stems(a: Analysis, stems: dict[str, np.ndarray], sr: int) -> Ana
     cm = _chroma(music, ANALYSIS_SR)
     cb = librosa.feature.chroma_cqt(y=bass, sr=ANALYSIS_SR, hop_length=512, fmin=librosa.note_to_hz("C1"), n_octaves=3, norm=None)
     cv = _chroma(vocals, ANALYSIS_SR)
+    n = min(cm.shape[1], cb.shape[1], cv.shape[1])  # different octave counts can round to a frame more or less
+    cm, cb, cv = cm[:, :n], cb[:, :n], cv[:, :n]
     key_root, mode = _estimate_key(cm / (cm.mean() + 1e-9) + 0.7 * cb / (cb.mean() + 1e-9) + 0.7 * cv / (cv.mean() + 1e-9))
     times = librosa.frames_to_time(np.arange(cm.shape[1]), sr=ANALYSIS_SR, hop_length=512)
     chords = _bar_chords(cm + 0.5 * cb, times, a.bars(), key_root, mode, bass_chroma=cb)

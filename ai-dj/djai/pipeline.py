@@ -12,7 +12,10 @@ Order of work:
 
 from __future__ import annotations
 
+import copy
+import hashlib
 import math
+from collections import OrderedDict
 from dataclasses import dataclass, field, replace
 from typing import Callable
 
@@ -196,6 +199,12 @@ class TransformResult:
     final: Analysis
     rate: float
     notes: list[str]
+    sections: list[dict] = field(default_factory=list)  # {"name", "start", "end"} in seconds
+
+    def _peaks(self, count: int = 600) -> list[float]:
+        mono = np.abs(self.audio).max(axis=0)
+        edges = np.linspace(0, len(mono), count + 1).astype(int)
+        return [round(float(np.sqrt(np.mean(mono[a:b] ** 2))), 3) if b > a else 0.0 for a, b in zip(edges, edges[1:])]
 
     def summary(self) -> dict:
         return {
@@ -203,7 +212,22 @@ class TransformResult:
             "result": {"bpm": round(self.final.bpm, 1), "key": self.final.key, "duration_sec": round(self.audio.shape[1] / self.sr, 1)},
             "tempo_rate": round(self.rate, 3),
             "notes": self.notes,
+            "sections": self.sections,
+            "peaks": self._peaks(),
         }
+
+
+_ANALYSED: OrderedDict = OrderedDict()
+
+
+def analyse_once(y: np.ndarray, sr: int, say=lambda m: None) -> Analysis:
+    """analyze(), remembered for the last few songs: loading a song and remixing it ask the same thing."""
+    key = f"{sr}-{hashlib.sha1(np.ascontiguousarray(y).tobytes()).hexdigest()}"
+    if key not in _ANALYSED:
+        _ANALYSED[key] = analyze(y, sr, say)
+        while len(_ANALYSED) > 4:
+            _ANALYSED.popitem(last=False)
+    return copy.deepcopy(_ANALYSED[key])
 
 
 def choose_rate(bpm: float, lo: float, hi: float) -> tuple[float, float]:
@@ -296,7 +320,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
         y = y[:, int(opts.start * sr) : int(opts.end * sr) if opts.end else None]
 
     say("analysing tempo, key and chords")
-    original = analyze(y, sr, say)
+    original = analyse_once(y, sr, say)
 
     # ---- a genre or added parts means rebuilding the song around its vocals (remix.py)
     parts = list(opts.add) + (list(opts.layers) if g is None and opts.layers else [])
@@ -385,7 +409,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
     if changed:
         notes.append("original stems: " + ", ".join(changed))
 
-    club = False
+    club, plan = False, []
     if rebuild:
         style = g if g and intensity > 0 else Genre("custom", "", (0, 0), [], category="Custom")
         builds = opts.builds if opts.builds is not None else style.builds
@@ -398,6 +422,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
             title=opts.title, say=say, notes=notes)
         if any(x.kind == "drop" for x in plan):
             club = True
+            drops = [x for x in plan if x.kind == "drop"]
             notes.append("dance form: quiet verse, lifted chorus, build, drop, twice; bridge and repeats left out")
         if intro or outro:
             notes.append(f"DJ intro {intro} bars, outro {outro} bars, made from the song's own music")
@@ -479,8 +504,29 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
 
     say("mastering")
     mix = fx.fade(mix, sr, fade_in=opts.fade_in, fade_out=opts.fade_out)
-    out = fx.master(mix, sr, target_rms_db=opts.loudness + ((1.5 if g.form == "tropical" else 3.0) if club else 0.0), glue=1.1 if club else 1.25 if rebuild else 2.0)  # a remix's own dynamics are deliberate
-    return TransformResult(audio=out, sr=sr, original=original, final=final, rate=rate, notes=notes)
+    if club and not (opts.reverse or mode.reverse):  # finished the way dance records are, judged on the drops
+        bars, easy = final.bars(), g.form == "tropical"
+        out = fx.club_master(mix, sr, [(int(bars[x.start][0] * sr), int(bars[x.end - 1][-1] * sr)) for x in drops],
+                             drop_db=opts.loudness + (3.3 if easy else 4.8), strength=0.4 if easy else 0.75)
+    else:
+        out = fx.master(mix, sr, target_rms_db=opts.loudness, glue=1.25 if rebuild else 2.0)  # a remix's own dynamics are deliberate
+    return TransformResult(audio=out, sr=sr, original=original, final=final, rate=rate, notes=notes, sections=_map(plan, final, out.shape[1] / sr))
+
+
+NAMES = {"intro": "Break", "verse": "Verse", "lift": "Lift", "build": "Build", "drop": "Drop", "end": "Ending", "ring": "Ending", "dj": "DJ mix"}
+
+
+def _map(plan: list, final: Analysis, length: float) -> list[dict]:
+    """The remix's sections with their times, for showing on a waveform."""
+    bars, out = final.bars(), []
+    for i, x in enumerate(plan):
+        name = "Intro" if i == 0 and x.kind in ("", "intro") else NAMES.get(x.kind) or ("Quiet", "Light", "Groove", "Full")[min(3, x.level)]
+        a, b = float(bars[x.start][0]), min(length, float(bars[min(x.end, len(bars)) - 1][-1]))
+        if out and out[-1]["name"] == name and x.kind != "drop":
+            out[-1]["end"] = round(b, 2)
+        elif b > a:
+            out.append({"name": name, "start": round(max(0.0, a), 2), "end": round(b, 2)})
+    return out
 
 
 def _mashup(other: np.ndarray, sr: int, final: Analysis, opts: TransformOptions, mix: np.ndarray,

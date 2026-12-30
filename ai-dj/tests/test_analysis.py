@@ -82,3 +82,13 @@ def test_half_time_bars_start_where_the_song_says():
         assert half.bars()[0][0] == a.bars()[pair][0]
         assert half.chords[0].root == chords[pair].root and half.chords[1].root == chords[pair + 2].root
         assert retime(a, 1.1).pair == pair
+
+
+def test_song_lengths_where_the_note_readers_round_differently():
+    from djai.analysis import ANALYSIS_SR, refine_with_stems
+
+    n = 444411 * (44100 // ANALYSIS_SR)  # 868 frames from one, 869 from the other: this used to stop the remix
+    t = np.arange(n) / 44100
+    tone = np.tile((0.2 * np.sin(2 * np.pi * 220 * t)).astype(np.float32), (2, 1))
+    a = Analysis(bpm=120.0, beats=np.arange(0, 20, 0.5), downbeat=0, key_root=0, mode="major", chords=[], duration=20.0)
+    assert refine_with_stems(a, {k: tone for k in ("vocals", "drums", "bass", "other")}, 44100).chords

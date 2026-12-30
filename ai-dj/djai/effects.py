@@ -303,6 +303,72 @@ def master(y: np.ndarray, sr: int, target_rms_db: float = -14.0, ceiling: float 
     return y.astype(np.float32)
 
 
+def limit(y: np.ndarray, sr: int, ceiling: float = 0.97, ahead: float = 0.003, release: float = 0.06) -> np.ndarray:
+    """Turn loud peaks down for a moment, starting just before they arrive, instead of bending them."""
+    from scipy.ndimage import maximum_filter1d, uniform_filter1d
+
+    peak = np.abs(y).max(axis=0)
+    if peak.max() <= ceiling:
+        return y.astype(np.float32)
+    w = max(3, int(ahead * sr)) | 1
+    need = np.maximum(maximum_filter1d(peak, 2 * w + 1) / ceiling, 1.0)  # how many times too loud, held around each peak
+    # Recover slowly: the envelope in dB falls at an even pace after each peak (upper envelope of falling lines).
+    cut = 20 * np.log10(need)
+    slope = 12.0 / (release * sr) * np.arange(len(cut))
+    cut = np.maximum(np.maximum.accumulate(cut + slope) - slope, 0.0)
+    gain = 10 ** (-uniform_filter1d(cut, w) / 20)
+    return np.clip(y * gain, -ceiling, ceiling).astype(np.float32)
+
+
+# The middle one of 65 drops in two professional DJ sets: each band against the whole, in dB.
+CLUB_BANDS = (30, 60, 120, 250, 500, 1000, 2000, 4000, 8000, 14000)
+CLUB_TONE = (-5.8, -7.3, -10.7, -10.9, -10.4, -12.4, -14.1, -16.1, -18.2)
+
+
+def band_levels(y: np.ndarray, sr: int) -> np.ndarray:
+    """Level of every CLUB_BANDS band against the whole, in dB, for the mono sum."""
+    f, p = signal.welch(y.mean(axis=0) if y.ndim > 1 else y, sr, nperseg=8192)
+    total = p.sum() + 1e-20
+    return np.array([10 * np.log10(p[(f >= a) & (f < b)].sum() / total + 1e-9) for a, b in zip(CLUB_BANDS, CLUB_BANDS[1:])])
+
+
+def match_tone(y: np.ndarray, sr: int, part: np.ndarray, strength: float = 0.75, most: float = 4.0) -> tuple[np.ndarray, np.ndarray]:
+    """Lean y towards the tone of professional drops, judged on `part` (its drops). Returns (audio, dB per band)."""
+    want, moves = np.array(CLUB_TONE), np.zeros(len(CLUB_TONE))
+    centres = np.sqrt(np.array(CLUB_BANDS[:-1]) * np.array(CLUB_BANDS[1:]))
+    start = band_levels(part, sr)
+    f, p = signal.welch(part.mean(axis=0), sr, nperseg=8192)
+
+    def shape(moves):
+        sos = [np.concatenate(_biquad("peak" if i < len(moves) - 1 else "highshelf", sr, c if i < len(moves) - 1 else 7500, g,
+                                      1.1 if i < len(moves) - 1 else 0.707)) for i, (c, g) in enumerate(zip(centres, moves))]
+        sos = np.array(sos)
+        return sos / sos[:, 3:4]
+
+    for _ in range(12):  # neighbouring bands overlap, so close in on it
+        _, h = signal.sosfreqz(shape(moves), worN=f, fs=sr)
+        q = p * np.abs(h) ** 2
+        now = np.array([10 * np.log10(q[(f >= a) & (f < b)].sum() / q.sum() + 1e-9) for a, b in zip(CLUB_BANDS, CLUB_BANDS[1:])])
+        moves = np.clip(moves + 0.5 * (start + strength * (want - start) - now), -most, most)
+    return signal.sosfilt(shape(moves), y, axis=-1).astype(np.float32), moves
+
+
+def club_master(y: np.ndarray, sr: int, drops: list[tuple[int, int]], drop_db: float = -9.2, strength: float = 0.75) -> np.ndarray:
+    """Finish a dance remix: professional tone, drops at club level, the kick's punch left alone.
+
+    drops: (first, last) samples of every drop; drop_db: how loud they end up (mono level).
+    """
+    part = np.concatenate([y[:, i:j] for i, j in drops], axis=1)
+    y, _ = match_tone(y, sr, part, strength)
+    level = lambda x: 10 * np.log10(np.mean(np.concatenate([x[:, i:j] for i, j in drops], axis=1).mean(axis=0) ** 2) + 1e-12)  # noqa: E731
+    out = y
+    push = drop_db - level(y)
+    for _ in range(3):  # the limiter takes a little away; give it back
+        out = limit(y * 10 ** (push / 20), sr)
+        push += drop_db - level(out)
+    return out
+
+
 def pan(y_mono: np.ndarray, position: float) -> np.ndarray:
     """Equal-power pan a mono signal: -1 = left, 0 = centre, 1 = right."""
     angle = (position + 1) * np.pi / 4

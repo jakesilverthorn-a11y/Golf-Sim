@@ -1371,7 +1371,7 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
                 here = _bar_curve(np.isin(np.arange(len(bars)), [b for s in sections if s.kind == "drop" for b in range(s.start, s.end)]).astype(float), bars, sr, n, 0.0, ramp=0.01)
                 lean = fx.eq(fx.highpass(buses[r], sr, 130, order=2), sr, mid_db=4, mid_freq=380, high_db=3, high_freq=4500)
                 if palette.kit:
-                    lean = fx.eq(lean, sr, high_db=4, high_freq=8000)
+                    lean = fx.eq(lean, sr, high_db=1.5, high_freq=8000)
                 buses[r] = buses[r] * (1 - here) + lean * here
     loud = list(np.where(level == 3)[0])
     for r, buf in buses.items():
@@ -1388,7 +1388,7 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
             if crowd:  # bright, and no wider than a club system in mono can take
                 hook = fx.stereo_width(fx.eq(hook, sr, high_db=4, high_freq=4500), 0.9)
                 if palette.kit:  # real instruments have less air on top than saws; the drop needs it back
-                    hook = fx.eq(hook, sr, high_db=5, high_freq=8000)
+                    hook = fx.eq(hook, sr, high_db=2, high_freq=8000)
             hook = fx.delay(fx.reverb(hook, sr, size=1.6, mix=0.18), sr, 45.0 / a.bpm, feedback=0.3, mix=0.2)
 
     # ---- space and movement
@@ -1456,7 +1456,9 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
                 want[s.start : s.end] += np.linspace(-1.0, 1.0, s.end - s.start)
             if s.kind == "build":
                 want[s.start : s.end] += np.linspace(-1.0, 1.5, s.end - s.start)
-                want[s.end - 1] -= 3.0  # the held breath
+                last = _db(whole[:, int(bars[s.end - 1][0] * sr) : int(bars[s.end - 1][-1] * sr)])
+                # The held breath: a step down, never a hole (65 professional drops: 1 to 7 dB below the drop).
+                want[s.end - 1] = np.clip(want[s.end - 1] - 1.5, base_db - 6.0 - last, base_db - 3.0 - last)
         ride = _bar_curve(10 ** (want / 20), bars, sr, n, 1.0, ramp=0.02)
         vocal = vocal * ride
         ease = np.zeros(n, dtype=np.float32)  # out of a drop the band falls away over a bar; the voice is there at once
