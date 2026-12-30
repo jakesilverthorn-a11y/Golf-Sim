@@ -671,3 +671,67 @@ def test_a_song_counted_twice_as_fast_as_anyone_would_is_halved():
     a = Analysis(bpm=256.0, beats=np.arange(65) * 60 / 256, downbeat=0, key_root=0, mode="major", chords=MAJ("F", "F", "G", "G") * 4)
     b = retime(a, 1.0, 0, 0.5)
     assert b.bpm == 128 and [c.name for c in b.chords[:4]] == ["F", "G", "F", "G"]
+
+
+def test_every_style_has_line_ups_that_differ_and_answer_back():
+    from djai import casts
+    from djai.instruments import VOICES
+    S = remix.Section
+    secs = [S(0, 8, 1, kind="verse"), S(8, 16, 2, True, kind="build"), S(16, 40, 3, kind="drop"), S(40, 48, 2, True, kind="build"),
+            S(48, 80, 3, kind="drop"), S(80, 82, 1, kind="ring")]
+    assert set(casts.CASTS) == set(remix.DROPS)
+    for name, some in casts.CASTS.items():
+        g = genres.get(name)
+        assert len({c.lead[0][0] for c in some}) == len(some), name  # nobody leads twice
+        for i, c in enumerate(some):
+            assert {x[0] for x in (*c.lead, *c.other, c.answer, c.drums, c.fill)} <= set(VOICES), (name, c.name)
+            assert c.lead[0][0] != c.other[0][0], (name, c.name)
+            parts = remix._club_parts(g.layers, secs, [], g.form, remix.Palette(cast=i), name)
+            at = lambda b: {l.name for l in parts if l.bars and b in l.bars}  # noqa: E731
+            told = [b for b in range(16, 39) if {n for n in at(b) if n.endswith("answer")}]
+            assert len(told) >= 3, (name, c.name)
+            assert f"drop {c.drums[0]}" in at(25) and f"drop {c.drums[0]}" not in at(17) and f"drop {c.drums[0]}" in at(50), name
+            assert at(23) & {"fill", "tom fill"}, name  # something rolls into the next eight
+
+
+def test_a_song_gets_the_line_up_that_goes_with_it():
+    from djai import casts
+    for name, some in casts.CASTS.items():
+        for i, c in enumerate(some):
+            for family in c.suits:
+                assert family in casts.CASTS[name][casts.pick(name, family, None, 7)].suits
+        assert {casts.pick(name, None, None, 5, take) for take in range(3)} == set(range(len(some)))  # "another one" is another one
+        assert casts.pick(name, None, None, 5) == casts.pick(name, None, None, 5)
+    assert casts.cast_of("tropical_house", 0) is None
+
+
+def test_the_tune_leaves_room_for_its_answer_and_changes_hands():
+    form = remix.Form(order=list(range(40)), sung=[False] * 40, sections=[remix.Section(0, 32, 3, kind="drop"), remix.Section(32, 40, 1, kind="ring")])
+    a = Analysis(bpm=128, beats=np.arange(161) * 60 / 128, downbeat=0, key_root=9, mode="minor", chords=MAJ("Am") * 40)
+    tune = {b: [(k, 2, 69 + k % 5) for k in range(0, 16, 2)] for b in range(40)}
+    n = int(40 * 4 * 60 / 128 * 22050)
+    x = remix.play_hook(form, tune, a, 22050, n, "anthem", remix.Palette(), "edm")
+    bar = 4 * 60 / 128 * 22050
+    half = lambda b, h: float(np.sqrt(np.mean(x[:, int((b + h / 2 + 0.05) * bar) : int((b + h / 2 + 0.5) * bar)] ** 2)))  # noqa: E731
+    assert half(3, 1) < 0.35 * half(3, 0)  # stops halfway through bar four
+    assert half(2, 1) > 0.5 * half(2, 0)
+    assert 0.5 < half(9, 0) / half(1, 0) < 2.0  # the next player is about as loud
+    other = remix.play_hook(form, tune, a, 22050, n, "anthem", remix.Palette(cast=1), "edm")
+    assert not np.allclose(x, other)
+
+
+def test_words_come_through_however_busy_the_drop():
+    from djai import effects as fx
+    sr, rng = 22050, np.random.default_rng(3)
+    bars = [np.linspace(b, b + 1, 5) for b in range(16)]
+    n = 16 * sr
+    noise = lambda g: (g * rng.standard_normal((2, n))).astype(np.float32)  # noqa: E731
+    form = remix.Form(order=list(range(16)), sung=[b >= 8 for b in range(16)], sections=[remix.Section(0, 16, 3, kind="drop")])
+    voice, buses = noise(0.1), {"music": noise(0.15), "hook": noise(0.1), "drums": noise(0.02)}
+    before = {r: b.copy() for r, b in buses.items()}
+    over = lambda: [remix._db(fx.lowpass(fx.highpass(x, sr, 1000), sr, 4000)[:, 10 * sr : 14 * sr]) for x in (voice, sum(buses.values()))]  # noqa: E731
+    was = np.subtract(*over())
+    remix._clear_the_words(buses, voice, noise(0.01), np.ones(n // 220 + 1), form, form.sections, bars, sr, n)
+    assert was < -4 and np.subtract(*over()) > was + 3
+    assert np.allclose(buses["hook"][:, : 7 * sr], before["hook"][:, : 7 * sr], atol=1e-4)  # nobody sings yet: nothing changes
+    assert np.array_equal(buses["drums"], before["drums"])

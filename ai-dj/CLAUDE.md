@@ -31,6 +31,13 @@ djai transform song.mp3 -g avicii -o out.mp3
   against the sung notes than the song's own (`_rub`), the same in every drop of a song. EDM, progressive, country and
   tropical keep the song's chords, as Gervais did with Young and Beautiful (IV V vi I, 116 -> 126 BPM). Measured in 65
   drops of two DJ sets: a new chord every 3 bars in the drop against 1.8 before it, and 70% of bars repeat the one four before.
+- Who plays a drop is in `casts.py`: a lead for eight bars, another for the next eight, then both; somebody who answers
+  where the tune leaves room (`Drop.says`, `room_for_answer`), percussion and fills. Bars 5-8 of every eight are a twist on
+  bars 1-4, never a copy. Measured on 65 drops: a bar is 0.41 alike to the one four later; one lead over one chord sound was 0.8+.
+- The busier the drop, the more it covers the voice: `_clear_the_words` measures every sung bar and moves the instruments
+  aside at 1-4 kHz. Check a new line-up by separating the render again and comparing the voice with the band.
+- Acoustic instruments are recordings (`sampler.py`); generated imitations of brass, guitar, banjo and sax scored near 0 with
+  the app's own recognizer. A new one: add it to `packaging/make_samples.py`, which also measures its tuning. Only free licences.
 - A drop grows (upper middle +1 dB after 8 bars, +2 dB after 12 in those sets) and the last one is no copy of the first:
   `Drop.last` is a part only it has, and the tune is doubled an octave up.
 - Speed: 86% of tempo changes in 1,557 real DJ mixes are under 5% (Kim et al. 2020); Sound On Sound calls 10% safe and 30%

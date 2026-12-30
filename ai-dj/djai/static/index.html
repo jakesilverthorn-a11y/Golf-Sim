@@ -173,6 +173,7 @@
     <label class="row"><span>Genre intensity</span><input type="range" data-k="intensity" min="0" max="1.5" step="0.05" value="1"><output data-fmt="pct"></output></label>
     <label class="row"><span>Swing</span><input type="range" data-k="swing" data-optional min="0" max="0.4" step="0.01" value="0"><output data-fmt="pct" data-auto="genre"></output></label>
     <label class="row" title="For dance styles: what plays the tune and chords in the drop. Pick an instrument to put it in front."><span>Drop sound</span><select data-k="drop_sound"><option value="match">The style's, with a touch of this song</option><option value="style">Only the style's</option><option value="acoustic guitar">Acoustic guitar</option><option value="electric guitar">Electric guitar</option><option value="slide guitar">Slide guitar</option><option value="banjo">Banjo</option><option value="piano">Piano</option><option value="electric piano">Electric piano</option><option value="organ">Organ</option><option value="strings">Strings</option><option value="brass">Brass</option><option value="flute">Flute</option><option value="bells">Bells</option><option value="synth">Synth</option></select></label>
+    <label class="row" title="For dance styles: each has three line-ups for its drop. The first choice goes with the instruments in your song."><span>Drop line-up</span><select data-k="take"><option value="0">The one that suits the song</option><option value="1">A different one</option><option value="2">Another one</option></select></label>
     <label class="toggle"><input type="checkbox" data-k="builds" data-optional> Build-ups before drops (snare roll, riser, impact)</label>
     <div class="or">or describe any style and Claude designs it</div>
     <input type="text" id="style" data-k="style" placeholder='e.g. "sea shanty", "K-pop", "spaghetti western", "80s arena rock"'>
@@ -771,6 +772,7 @@ const TWEAKS = [
   ["Voice softer", (p, s) => { p.voice = p.voice || {}; nudge(p, "stems.vocals", -0.2, 0, 1.5, s.vocals ?? 1); }],
   ["Faster", (p, s) => { delete p.tempo; p.bpm = Math.round(SPEEDED(s) * 1.03); if (s.beat) p.beat = s.beat; }],
   ["Slower", (p, s) => { delete p.tempo; p.bpm = Math.round(SPEEDED(s) * 0.97); if (s.beat) p.beat = s.beat; }],
+  ["Other drop instruments", (p) => { p.take = ((+p.take || 0) + 1) % 3; }],
   ["Higher key", (p) => nudge(p, "pitch", 1, -12, 12)],
   ["Lower key", (p) => nudge(p, "pitch", -1, -12, 12)],
 ];
@@ -816,7 +818,8 @@ function addResult(r, fresh) {
   if (drop) add(tw, "▶ Play the drop", () => from(Math.max(0, drop.start - 8)), "btn primary");
   const hint = document.createElement("span"); hint.className = "mini"; hint.textContent = "Change one thing:"; tw.append(hint);
   for (const [name, change] of TWEAKS) {
-    if (s.vocals === 0 && name.startsWith("Voice")) continue;  // nobody sings in this one
+    if (s.vocals === 0 && name.startsWith("Voice")) continue;
+    if (name === "Other drop instruments" && !(s.notes || []).some((n) => n.startsWith("drop line-up"))) continue;  // nobody sings in this one
     const b = add(tw, name, () => {
       if (!state.song || state.songName !== r.song) { $("problem").textContent = `Load "${r.song}" again first, then press "${name}".`; $("problem").scrollIntoView({ block: "center" }); return; }
       const second = r.params.mashup_name;

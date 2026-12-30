@@ -27,6 +27,7 @@ from . import warp as wp
 from . import words as lyrics
 from .analysis import Chord, Analysis, retime
 from .audio import fit_length
+from .casts import Cast, cast_of, pick
 from .genres import ANTHEM, Genre
 from .palette import RHYTHMS, Palette, match_gain, pick_rhythm
 from .instruments import AIRY, Layer, glide_line, render_layers, render_note, role
@@ -41,7 +42,7 @@ DJ_KIT = [
 ]
 SUSTAINED = {"pad", "strings", "choir", "piano", "rhodes", "organ", "strum", "guitar", "accordion", "vibes"}
 BIG = {"supersaw", "anthem", "lead", "brass", "crash", "power", "chip"}
-LIGHT_DRUMS = {"hat", "shaker", "tambourine", "rim", "conga", "clave"}
+LIGHT_DRUMS = {"hat", "shaker", "tambourine", "rim", "conga", "clave", "bongo", "timbale", "agogo", "cowbell"}
 KICKS = ("kick", "clubkick", "kick808", "hardkick")
 
 # New-part levels relative to the vocal in the loudest sections, dB: drums, bass, music
@@ -679,7 +680,8 @@ def breaks(sections: list[Section], riff: int = PHRASE) -> set[int]:
     return {s.start + riff - 1 for s in sections if s.kind == "drop" and s.end - s.start >= riff + PHRASE}
 
 
-def crowd_drop(parts: list[Layer], sections: list[Section], drop: Drop = DROPS["edm"], rhythm: str = ANTHEM, riff: int = PHRASE) -> list[Layer]:
+def crowd_drop(parts: list[Layer], sections: list[Section], drop: Drop = DROPS["edm"], rhythm: str = ANTHEM, riff: int = PHRASE,
+               cast: Cast | None = None) -> list[Layer]:
     """Turn a pile of parts into a drop. Measured from 13 drops in two DJ sets and two hits: one short
     riff that hardly changes, chords with real body, no long chords under the kick; drums and bass stop
     for the last bar of the riff while it plays on, and step back at the end of every other eight."""
@@ -695,14 +697,27 @@ def crowd_drop(parts: list[Layer], sections: list[Section], drop: Drop = DROPS["
     for l in parts:
         own = l.notes == "C" and l.sound != "strum" and role(l.sound) == "music" and l.name == l.sound and l.pattern != ANTHEM  # the body plays the chords now
         gone = inside if l.name in thick or own else stop | turns if role(l.sound) in ("drums", "bass") and l.sound not in ("snareroll", "crash") else set()
-        out.append(replace(l, bars=[b for b in l.bars or [] if b not in gone]))
+        mine = [b for b in l.bars or [] if b not in gone]
+        if cast and l.sound in KICKS and l.name == l.sound and l.pattern.upper() == "X...X...X...X...":  # a skip into every fourth bar's end: a kick that never varies is a click track
+            skip = {b for s in drops for b in range(s.start + 3, s.end, 4)}
+            out.append(replace(l, pattern="X...X...X...X.x.", bars=[b for b in mine if b in skip], name="kick skip"))
+            mine = [b for b in mine if b not in skip]
+        out.append(replace(l, bars=mine))
     late = sorted(b for s in drops for b in range(s.start + PHRASE, s.end) if b not in turns | stop)
     end = [s.end - 1 for s in drops]
     quiet = dict(follow_energy=False)
-    sound, octave, length = drop.body
+    sound, octave, length = cast.body if cast and cast.body else drop.body
     even = lambda x: 20 * float(np.log10(match_gain(x, "supersaw")))  # noqa: E731
     voicing = "R" if sound == "power" else "J" if drop.rich else "C"
-    out.append(Layer(sound, rhythm, notes=voicing, octave=octave, gain_db=-1 + even(sound), length=length, bars=sorted(inside), name="chord body", **quiet))
+    twist = {b for s in drops for b in range(s.start, s.end) if (b - s.start) % PHRASE >= PHRASE // 2} if cast else set()  # bars 5-8 answer bars 1-4, they don't copy them
+    varied = _vary(rhythm, drop)
+    if not drop.riff:  # the tune shares the chords' rhythm, so only every other bar may leave it, and late
+        twist = {b for b in twist if b - 1 in twist and b + 1 not in twist or b - 1 not in twist}
+        varied = rhythm[:8] + varied[8:]
+    out.append(Layer(sound, rhythm, notes=voicing, octave=octave, gain_db=-1 + even(sound), length=length, bars=sorted(inside - twist), name="chord body", **quiet))
+    out.append(Layer(sound, varied, notes=voicing, octave=octave, gain_db=-1 + even(sound), length=length, bars=sorted(twist), name="chord body, varied", **quiet))
+    if cast:
+        out += _replies(cast, drop, drops, stop, turns, quiet, even)
     # it grows: the pros' upper middle is 1 dB louder after eight bars and 2 dB after twelve, and the last drop is no copy
     final = set(range(drops[-1].start, drops[-1].end)) if len(drops) > 1 else set()
     grown = sorted(b for s in drops for b in range(s.start + PHRASE, s.end) if b not in final)
@@ -730,6 +745,9 @@ def crowd_drop(parts: list[Layer], sections: list[Section], drop: Drop = DROPS["
         Layer("riser", "x...............", length=16, gain_db=-14, bars=sorted(stop | set(end[:-1])), name="back-in sweep", **quiet),
         Layer("impact", "X...............", gain_db=-11, bars=sorted(b + 1 for b in stop), name="back-in impact", **quiet),
     ]
+    for l in [l for l in out if l.name.endswith("higher chords")]:  # keep to the rhythm of the chords below
+        out.append(replace(l, pattern=varied, bars=[b for b in l.bars if b in twist]))
+        out[out.index(l)] = replace(l, bars=[b for b in l.bars if b not in twist])
     build = {b for s in sections if s.kind == "build" for b in range(s.start, s.end)}
     split = []
     for l in out:  # builds: drums as loud as the voice, and no bass at all, so that its return is the drop
@@ -744,6 +762,43 @@ def crowd_drop(parts: list[Layer], sections: list[Section], drop: Drop = DROPS["
         n = min(4, s.end - 1 - s.start)
         out.append(Layer("uplifter", "x...............", notes="R", octave=3, length=16 * n, gain_db=-17, bars=[s.end - 1 - n], name="climbing note", **quiet))
     return out
+
+
+def _replies(cast: Cast, drop: Drop, drops: list[Section], stop: set[int], turns: set[int], quiet: dict, even) -> list[Layer]:
+    """The rest of the band: somebody who answers the tune where it leaves room, percussion that joins after
+    eight bars, and a fill into every new eight."""
+    sound, pattern, notes, octave, length = cast.answer
+    gaps, ends = [], []  # whole bars the tune leaves alone, and the second halves of every fourth bar
+    for s in drops:
+        for b in range(s.start, s.end - 1):
+            if drop.says[(b - s.start) % 4] == ".":
+                gaps.append(b)
+            elif room_for_answer(drop, b - s.start):
+                ends.append(b)
+    say = lambda p, bars, db, name: Layer(sound, p, notes=notes, octave=octave, gain_db=db + even(sound), length=length, pan=-0.15, bars=bars, name=name, **quiet)  # noqa: E731
+    later = {b for s in drops for b in (range(s.start, s.end) if s is drops[-1] and len(drops) > 1 else range(s.start + PHRASE, s.end))} - stop - turns
+    perc, beat = cast.drums
+    fill, roll = cast.fill
+    swap = sorted(turns)
+    second = {b for s in drops for b in range(s.start, s.end) if (b - s.start) % PHRASE >= PHRASE // 2}
+    up = lambda l: replace(l, octave=l.octave + 1, gain_db=l.gain_db - 2, bars=[b for b in l.bars if b in second], name="higher " + l.name) if role(sound) != "drums" and octave < 5 else replace(l, bars=[])  # noqa: E731
+    low = lambda l: replace(l, bars=[b for b in l.bars if b not in second]) if octave < 5 else l  # noqa: E731
+    whole, half = say(pattern, gaps, -1, "answer"), say("." * 8 + pattern[8:], ends, 0, "short answer")
+    return [low(whole), up(whole), low(half), up(half),
+            Layer("shaker", "x-xxx-xxx-xxx-xx", gain_db=-12, pan=-0.35, bars=sorted(second - stop - turns), name="drop shaker", **quiet),
+            Layer(perc, beat, gain_db=-8, pan=0.3, bars=sorted(later), name=f"drop {perc}", **quiet),
+            Layer(fill, roll, gain_db=-5, bars=swap[::2], name="fill", **quiet), Layer("tom", "........X.xxX.xx", gain_db=-5, bars=swap[1::2], name="tom fill", **quiet)]
+
+
+def _vary(rhythm: str, drop: Drop) -> str:
+    """Another rhythm for the same chords: the style's next one, or the same one with a push at the end."""
+    others = [r for r in drop.rhythms if r != rhythm]
+    return others[0] if others else rhythm[:12] + ("X.XX" if rhythm[12:] != "X.XX" else "XX.X")
+
+
+def room_for_answer(drop: Drop, bar: int) -> bool:
+    """Whether the tune stops halfway through this bar of a drop, for somebody else to finish the sentence."""
+    return bar % 4 == 3 and "." not in drop.says
 
 
 def dress(parts: list[Layer], sections: list[Section], palette: Palette, riff: int = PHRASE) -> list[Layer]:
@@ -762,19 +817,22 @@ def dress(parts: list[Layer], sections: list[Section], palette: Palette, riff: i
         return out
     body = max(bodies, key=lambda l: l.gain_db)
     back = 0.0 if palette.front else COLOUR
+    rhythm = [body] + [l for l in out if l.name == "chord body, varied"]
 
     def play(sound, pattern, notes, octave, gain, bars, name):
         level = body.gain_db + gain + back + 20 * float(np.log10(match_gain(sound, body.sound)))
-        return Layer(sound, pattern, notes="R" if sound == "power" else notes, octave=octave, gain_db=level, length=min(body.length, 2.2) if pattern == body.pattern else 1.5,
+        return Layer(sound, pattern, notes="R" if sound == "power" else notes, octave=octave, gain_db=level, length=min(body.length, 2.2) if any(pattern == l.pattern for l in rhythm) else 1.5,
                      bars=sorted(bars), follow_energy=False, name=name)
 
     if kit.chords[0] != body.sound:
         if palette.front:
-            out = [replace(l, gain_db=l.gain_db - 4) if l is body else l for l in out]
-        out.append(play(kit.chords[0], body.pattern, "C", *kit.chords[1:], inside, f"{palette.main} chords"))
+            out = [replace(l, gain_db=l.gain_db - 4) if any(l is x for x in rhythm) else l for l in out]
+        for l in rhythm:
+            out.append(play(kit.chords[0], l.pattern, "C", *kit.chords[1:], set(l.bars or []) & set(inside), f"{palette.main} chords"))
     out.append(play(*kit.texture, inside if palette.front else after, f"{palette.main} runs"))
     if joins:
-        out.append(play(joins.chords[0], body.pattern, "C", joins.chords[1], joins.chords[2] - 4, last, f"{palette.second} chords"))
+        for l in rhythm:
+            out.append(play(joins.chords[0], l.pattern, "C", joins.chords[1], joins.chords[2] - 4, set(l.bars or []) & set(last), f"{palette.second} chords"))
         out.append(play(*joins.texture[:4], joins.texture[4] - 1, [b for b in last if b - last[0] >= PHRASE], f"{palette.second} runs"))
     return out
 
@@ -786,7 +844,7 @@ def _club_parts(layers: list[Layer], sections: list[Section], extra: list[Layer]
         out = arrange_tropical(layers, sections)
     else:
         out = arrange_folk(layers, sections, genre == "country_edm") if style == "folk" else arrange_club(layers, sections, flow.groove, SCENES.get(genre, SCENES["edm"]))
-        out = crowd_drop(out, sections, drop, palette.rhythm, flow.riff)
+        out = crowd_drop(out, sections, drop, palette.rhythm, flow.riff, cast_of(genre, palette.cast))
     out = dress(out, sections, palette, flow.riff)
     ring = [s.start for s in sections if s.kind == "ring"]  # one last chord, left to fade
     closing = palette.kit.ring if palette.kit else "warmpiano" if style == "tropical" else "piano"
@@ -1441,8 +1499,11 @@ def play_hook(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int,
               palette: Palette = Palette(), genre: str = "") -> np.ndarray:
     """The drop's lead: the sung tune, on the style's sounds and in the style's rhythm, thicker after eight bars."""
     drop, riff = drop_of(genre, style), FLOWS.get(genre, Flow()).riff
-    like = drop.lead[0][0]
-    first, more = ([(x, up, gain * match_gain(x, "supersaw")) for x, up, gain in part] for part in (drop.lead, drop.more))
+    cast = cast_of(genre, palette.cast)
+    lead = cast.lead if cast else drop.lead
+    like = lead[0][0]
+    first, more, other = ([(x, up, gain * match_gain(x, "supersaw")) for x, up, gain in part] for part in (lead, drop.more, cast.other if cast else ()))
+    size = lambda part: sum(g * g / match_gain(x, "supersaw") ** 2 for x, _, g in part) ** 0.5  # noqa: E731 - how loud a group is
     dressed = lambda kit, db: [(x, up, first[0][2] * match_gain(x, like) * 10 ** ((gain + db) / 20)) for x, up, gain in kit.lead]  # noqa: E731
     join = []
     if palette.kit:
@@ -1465,12 +1526,26 @@ def play_hook(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int,
             under *= 1.25 if s is drops[-1] and len(drops) > 1 else 1.12 if p - s.start >= PHRASE else 1.0  # the tune itself grows, not only what is around it
             if p - s.start < riff - 1 and drop.says[(p - s.start) % 4] == ".":  # the chords and the bass have the floor
                 continue
+            here = p - s.start
+            block, last = here // PHRASE, s is drops[-1] and len(drops) > 1
             for at, length, note in tune(p):
-                last = s is drops[-1] and len(drops) > 1
-                late = p - s.start >= PHRASE
-                voices = first + (join if s is drops[-1] else []) + (more if late or last else [])
+                if cast and at >= 8 and room_for_answer(drop, here):
+                    continue
+                late = here >= PHRASE
+                players = first
+                if other and (block == 1 or (block == 2 and here % 4 >= 2)):  # somebody else has the tune, the first one hums along
+                    players = other + [(x, up, 0.3 * gain) for x, up, gain in first]
+                elif other and block >= 2 and here % 4 < 2 or other and block >= 3:
+                    players = first + [(x, up, 0.7 * gain) for x, up, gain in other]
+                even = size(first) / size(players)
+                voices = [(x, up, gain * even) for x, up, gain in players] + (join if s is drops[-1] else []) + (more if late or last else [])
                 if last or p - s.start >= PHRASE + 4:  # the tune an octave up as well: what makes the last one the big one
                     voices = voices + [(first[0][0], first[0][1] + 12, first[0][2] * (0.5 if last else 0.3))]
+                if cast and here % PHRASE >= PHRASE // 2 and a.chords:  # the second time round, somebody sings along a third or so above
+                    c = a.chords[min(p, len(a.chords) - 1)]
+                    tones = {(c.root + o) % 12 for o in (0, 4 if c.quality == "maj" else 3, 7)}
+                    above = next((k for k in range(3, 10) if (round(note) + k) % 12 in tones), 12)
+                    voices = voices + [(players[0][0], players[0][1] + above, 0.55 * players[0][2] * even)]
                 for sound, octave, gain in voices:
                     f = 440.0 * 2 ** ((note + lift + octave - 69) / 12)
                     x = render_note(sound, sr, (f,), step * max(0.4, length * drop.gate)) * gain * under
@@ -1482,6 +1557,34 @@ def play_hook(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int,
 
 
 # ---------------------------------------------------------------- the whole thing
+
+WORDS_OVER = 1.5  # dB: how far the voice stands above everything else at 1-4 kHz, where words are understood
+
+
+def _clear_the_words(buses: dict, vocal: np.ndarray, rest: np.ndarray, busy: np.ndarray, form: Form, sections: list[Section],
+                     bars: list[np.ndarray], sr: int, n: int) -> None:
+    """In the sung bars of a drop the instruments step back between 900 Hz and 6 kHz by just as much as each bar
+    needs, and only while she sings. Changes `buses` in place."""
+    middle = lambda x: fx.lowpass(fx.highpass(x, sr, 1000, order=2), sr, 4000, order=2)  # noqa: E731
+    mine = [r for r in ("music", "hook") if r in buses]
+    sung = [b for s in sections if s.kind == "drop" for b in range(s.start, s.end) if b < len(form.sung) and form.sung[b]]
+    if not mine or not sung:
+        return
+    v, tune, other = (middle(x) for x in (vocal, sum(buses[r] for r in mine), rest + sum(b for r, b in buses.items() if r not in mine)))
+    cut = np.zeros(len(bars))
+    power = lambda x, i: float(np.mean(x[:, i] ** 2))  # noqa: E731
+    for b in sung:
+        i = slice(int(bars[b][0] * sr), int(bars[b][-1] * sr))
+        said, played = power(v, i), power(tune, i)
+        room = said / 10 ** (WORDS_OVER / 10) - power(other, i)  # what the drums leave
+        if said > 1e-9 and played > max(room, 0):
+            cut[b] = min(8.0, 10 * np.log10(played / max(room, played / 10 ** 0.8)))
+    cut[sung] = np.convolve(np.pad(cut[sung], 1, mode="edge"), [0.25, 0.5, 0.25], "valid")  # nobody should hear a knob turned
+    dip = 1 - _bar_curve(10 ** (-cut / 20), bars, sr, n, 1.0, ramp=0.05)
+    dip = dip * (0.4 + 0.6 * _curve(busy, sr, n))
+    for r in mine:
+        buses[r] = buses[r] - fx.lowpass(fx.highpass(buses[r], sr, 900, order=1), sr, 6000, order=1) * dip
+
 
 def _ring_out(mix: np.ndarray, i: int, j: int) -> None:
     """Fade to silence between samples i and j, in place. The audio may stop a little before j."""
@@ -1558,6 +1661,10 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
         choices = RHYTHMS if g.form == "tropical" else drop_of(g.name, g.form).rhythms
         sung = [melody[b] for s in sections if s.kind == "drop" for b in form.order[s.start : s.end] if b in melody]
         palette = replace(palette, rhythm=pick_rhythm(sung, choices) if palette.voiced else choices[0])
+        number = int.from_bytes(hashlib.sha256(f"{title or ''} {a.key_root} {a.mode}".encode()).digest()[:4], "big")
+        palette = replace(palette, cast=pick(g.name, palette.main, palette.second, number, palette.take) if palette.voiced else palette.take)
+        if cast_of(g.name, palette.cast):
+            notes.append(f"drop line-up: {cast_of(g.name, palette.cast).name}")
         if palette.kit:
             notes.append(f"the drop {'plays' if palette.front else 'is coloured with'} this song's own instruments: {palette.describe()}")
         fresh = []
@@ -1730,6 +1837,8 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     vocal = vocal + _vocal_space(vocal, sr, a, (1 - closeness) * (1 + 1.5 * min(0.4, g.reverb)), throws)
     if hook is not None:
         buses["hook"] = hook
+    if big and has_vocal and gains["vocals"] > 0:  # however busy the line-up, the words come through in the drop
+        _clear_the_words(buses, vocal * gains["vocals"], band + drums0, busy, form, sections, bars, sr, n)
 
     if club:  # breakdowns hold back so that drops can hit; without this the singer makes breaks the loudest part
         # First the music against the voice: sparse under a verse, a wall of sound by the build.

@@ -54,7 +54,9 @@ combination, and click **Use these settings** on any result to go back to it.
    lead for trance, and so on. The verse, lift and build are played by the style's instruments too, and the drop gets chords the style likes when they fit what is sung. Another network listens for the instruments in the recording, and
    those play along quietly behind the style's own, with a second one joining for the last drop.
    Which of a style's rhythms is used comes from how the chorus is sung, and recordings that are slightly sharp or flat are moved into tune
-   with the new parts. *Drop sound* in the app (`--drop-sound`) puts an instrument of your choice in front.
+   with the new parts. *Drop sound* in the app (`--drop-sound`) puts an instrument of your choice in front. Every dance style
+   has three line-ups for its drop; the song's own instruments decide, and *Drop line-up* (`--take 1`, `--take 2`) or
+   *Other drop instruments* under a finished remix gives you another.
    Tropical house has its own form, taken from published breakdowns of Kygo's songs: slowed to about
    103 BPM, piano and strings under the voice, chords and bass bouncing together on every third
    sixteenth (only in the drop), pan flutes in octaves that glide and slide down at the end of the
@@ -215,7 +217,9 @@ effects and feed them back with `--preset`.
 | `djai/warp.py` | moves a performance onto a steady beat grid |
 | `djai/remix.py` | the remix engine: structure, arrangement, balance, DJ intro/outro |
 | `djai/voice.py` | voice changer: pitch and formants, auto-tune, harmonies, vocoder, robot, whisper... |
-| `djai/instruments.py` | 54 synthesised instruments and the beat-locked step sequencer |
+| `djai/instruments.py` | 75 instruments (synths made on the spot, acoustic ones recorded) and the beat-locked step sequencer |
+| `djai/sampler.py`, `djai/samples/` | plays the recorded instruments: single notes from the MuseScore General SoundFont (MIT, see `samples/LICENSE.txt`) |
+| `djai/casts.py` | the line-ups each dance style's drop can have, and which one suits a song |
 | `djai/genres.py` | the 46 genre presets and genre mash-ups |
 | `djai/pipeline.py` | remix types, effects list, and the whole chain |
 | `djai/claude.py` | how the app talks to Claude: time limits, form limits, plain errors |

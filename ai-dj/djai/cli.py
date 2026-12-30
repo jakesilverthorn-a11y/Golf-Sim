@@ -89,7 +89,7 @@ def cmd_transform(args) -> None:
         raise SystemExit("--eq expects low,mid,high in dB, e.g. 3,0,-2")
     opts = TransformOptions(
         genre=genre, mode=args.mode, bpm=args.bpm, tempo=args.tempo, semitones=args.pitch, varispeed=args.varispeed,
-        drums_from=args.drums_from, instruments_from=args.instruments_from, intensity=args.intensity, closeness=args.closeness, timing=args.timing, drop_sound=args.drop_sound, chorus=times(args.chorus),
+        drums_from=args.drums_from, instruments_from=args.instruments_from, intensity=args.intensity, closeness=args.closeness, timing=args.timing, drop_sound=args.drop_sound, take=args.take, chorus=times(args.chorus),
         swing=args.swing, builds=args.builds, voice=voice, stems=_pairs(args.stem, "stem"), separation=args.separation,
         add=[parse_layer(s) for s in args.add], remove_drums=args.no_drums,
         mashup=mashup, mashup_part=args.mashup_part, mashup_level=args.mashup_level,
@@ -184,6 +184,7 @@ def main(argv=None) -> None:
     r.add_argument("--timing", type=float, default=0.85, help="how firmly the singer's words are pulled onto the new beat, 0..1 (default 0.85, 0 = as sung)")
     r.add_argument("--intensity", type=float, default=1.0, help="how strongly to apply the genre: 0..1.5 (default 1)")
     r.add_argument("--swing", type=float, help="override swing, 0..0.5")
+    r.add_argument("--take", type=int, default=0, metavar="N", help="other instruments in the drop: 1, 2, ... for the style's other line-ups (default 0 = the one that suits the song)")
     r.add_argument("--builds", action=argparse.BooleanOptionalAction, default=None, help="snare rolls + risers before drops")
     r.add_argument("--intro-bars", type=int, default=0, help="add a DJ drum intro of N bars")
     r.add_argument("--outro-bars", type=int, default=0, help="add a DJ drum outro of N bars")

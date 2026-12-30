@@ -68,6 +68,8 @@ class Palette:
     second: str | None = None  # joins in for the last drop
     rhythm: str = RHYTHMS[0]
     voiced: bool = True  # False: the style's own sounds and first rhythm, whatever the song
+    cast: int = 0  # which of the style's line-ups plays the drop, see casts.pick
+    take: int = 0  # how many line-ups further round than the one that suits the song
     front: bool = False  # True: asked for by name, so it leads the drop instead of colouring it
 
     @property

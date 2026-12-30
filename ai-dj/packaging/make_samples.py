@@ -45,6 +45,15 @@ def _midi(events, program, channel=0):
     return b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) + b"MTrk" + struct.pack(">I", len(body)) + body
 
 
+def cents_off(x, note):
+    """How sharp a recorded note is, judged on its first three overtones together."""
+    x = x[int(0.05 * SR) : int(0.55 * SR)]
+    size = 1 << 19
+    spec, hz = np.abs(np.fft.rfft(x * np.hanning(len(x)), size)), np.fft.rfftfreq(size, 1 / SR)
+    f, c = 440 * 2 ** ((note - 69) / 12), np.linspace(-60, 60, 241)
+    return float(c[np.argmax(sum(np.sqrt(np.interp(f * k * 2 ** (c / 1200), hz, spec)) for k in (1, 2, 3)))])
+
+
 def main():
     index = {}
     with tempfile.TemporaryDirectory() as tmp:
@@ -72,7 +81,7 @@ def main():
             with sf.SoundFile(os.path.join(OUT, f"{name}.ogg"), "w", SR, 1, format="OGG", subtype="VORBIS", compression_level=0.5) as f:
                 for i in range(0, len(all_), 4096):  # libsndfile crashes on long Vorbis writes
                     f.write(all_[i : i + 4096] * scale)
-            index[name] = {"notes": notes, "slot": slot, "scale": round(float(scale), 5), "rings": rings}
+            index[name] = {"notes": notes, "slot": slot, "cents": [0 if name in ("percussion", "orchhit") else round(cents_off(x, n)) for x, n in zip(cut, notes)], "scale": round(float(scale), 5), "rings": rings}
             print(name, len(notes), os.path.getsize(os.path.join(OUT, f"{name}.ogg")) // 1024, "KB")
     with open(os.path.join(OUT, "index.json"), "w") as f:
         json.dump(index, f, indent=1)

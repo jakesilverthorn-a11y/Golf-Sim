@@ -161,6 +161,7 @@ class TransformOptions:
     # the original recording
     closeness: float = 0.75  # how near the singer sounds: 1 = right at your ear, 0 = as far off as the record
     drop_sound: str = "match"  # "match" = instruments heard in the song, "style" = the style's own, or a name from palette.FAMILIES
+    take: int = 0  # another line-up for the drop: 0 = the one that suits the song, 1 = the next, ...
     chorus: list[float] = field(default_factory=list)  # seconds into the song where choruses start; empty = find them
     timing: float = 0.85  # how firmly the singer's words are pulled onto the new beat (0 = as sung)
     voice: VoiceOptions | None = None
@@ -367,7 +368,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
         if off:
             notes.append(f"the recording is tuned {abs(off):.0f} cents {'sharp' if off > 0 else 'flat'}; moved it to match the new instruments")
         if g and g.category == "Electronic" and intensity > 0:
-            colours = _choose_palette(opts.drop_sound, stems["other"], sr, say)
+            colours = replace(_choose_palette(opts.drop_sound, stems["other"], sr, say), take=max(0, int(opts.take)))
         if original.meter == 3:
             notes.append("this song sounds like it's in 3/4; the new parts are in 4/4, so they may not sit well")
 

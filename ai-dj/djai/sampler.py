@@ -23,11 +23,11 @@ def _index() -> dict:
 
 
 @lru_cache(maxsize=None)
-def _notes(name: str) -> tuple[np.ndarray, list[int], bool]:
-    """(one row per recorded note, their MIDI numbers, whether the note rings on by itself)"""
+def _notes(name: str) -> tuple[np.ndarray, list[float], bool]:
+    """(one row per recorded note, their MIDI numbers to the cent, whether the note rings on by itself)"""
     about = _index()[name]
     y = sf.read(os.path.join(HERE, f"{name}.ogg"), dtype="float32")[0] / about["scale"]
-    return y[: len(about["notes"]) * about["slot"]].reshape(len(about["notes"]), about["slot"]), about["notes"], about["rings"]
+    return y[: len(about["notes"]) * about["slot"]].reshape(len(about["notes"]), about["slot"]), [n + c / 100 for n, c in zip(about["notes"], about["cents"])], about["rings"]
 
 
 def play(name: str, sr: int, f: float, dur: float, bend: np.ndarray | float = 1.0, take: int = 0, release: float | None = None) -> np.ndarray:
