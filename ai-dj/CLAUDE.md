@@ -38,6 +38,11 @@ djai transform song.mp3 -g avicii -o out.mp3
   aside at 1-4 kHz. Check a new line-up by separating the render again and comparing the voice with the band.
 - Acoustic instruments are recordings (`sampler.py`); generated imitations of brass, guitar, banjo and sax scored near 0 with
   the app's own recognizer. A new one: add it to `packaging/make_samples.py`, which also measures its tuning. Only free licences.
+- Tropical, measured on Kygo's remix of Often next to the original: singer sped up 67 -> 80 BPM and not transposed; nothing below
+  110 Hz in the bars before a drop (30 dB down); the drop 6-8 dB over them; first drop at 1:00; the last drops carry the whole
+  chorus with the riff going on beneath it (voice 2 dB over the band at 1-4 kHz). Hence `Genre.slow_range`, `make_form(slow=)`,
+  `BAND_OVER`. FERDYN's Hot N Cold: tempo kept (132), up a semitone, the song's own four chords started from another one,
+  two 16-bar drops, 4-5 dB up.
 - A drop grows (upper middle +1 dB after 8 bars, +2 dB after 12 in those sets) and the last one is no copy of the first:
   `Drop.last` is a part only it has, and the tune is doubled an octave up.
 - Speed: 86% of tempo changes in 1,557 real DJ mixes are under 5% (Kim et al. 2020); Sound On Sound calls 10% safe and 30%

@@ -735,3 +735,17 @@ def test_words_come_through_however_busy_the_drop():
     assert was < -4 and np.subtract(*over()) > was + 3
     assert np.allclose(buses["hook"][:, : 7 * sr], before["hook"][:, : 7 * sr], atol=1e-4)  # nobody sings yet: nothing changes
     assert np.array_equal(buses["drums"], before["drums"])
+
+
+def test_slow_tropical_gets_to_the_drop_in_a_minute_and_the_last_one_is_sung():
+    S = remix.Section
+    secs = [S(0, 8, 1), S(8, 32, 2), S(32, 48, 3), S(48, 72, 2), S(72, 88, 3)]
+    make = lambda slow: remix.make_form(secs, 8, 88, 0, 0, True, 16, {}, 87, 90, "tropical", set(range(0, 88)), set(range(8, 88)), slow=slow)  # noqa: E731
+    first = [next(s.start for s in make(x).sections if s.kind == "drop") for x in (True, False)]
+    assert first[0] <= 21 and first[1] >= 32  # 80 bars a minute is three seconds each
+    form = make(True)
+    drops = [s for s in form.sections if s.kind == "drop"]
+    assert not any(form.sung[drops[0].start : drops[0].end])
+    assert form.sung[drops[1].start : drops[1].end] == [False] * 8 + [True] * 8  # Kygo's last drops carry her whole chorus
+    tail = form.order[drops[1].start + 8 : drops[1].end]
+    assert tail == list(range(tail[0], tail[0] + 8))

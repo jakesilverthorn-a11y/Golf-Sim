@@ -41,6 +41,7 @@ class Genre:
     ai_prompt: str = ""
     tags: list[str] = field(default_factory=list)
     category: str = "Other"
+    slow_range: tuple[float, float] | None = None  # a second, slower home some styles have
     label: str = ""
 
     def __post_init__(self):
@@ -112,7 +113,7 @@ _add(Genre(
     name="tropical_house",
     label="Tropical house (Kygo style)",
     description="Slowed to a stroll: soft piano and strings, then a drop where chords and bass bounce together under gliding pan flutes.",
-    bpm_range=(98, 108),
+    bpm_range=(98, 108), slow_range=(78, 82),
     swing=0.12, humanize=0.35, original_drums=0.1, original_lowcut=120, sidechain=0.82, reverb=0.26, width=1.15, eq=(1.0, 0, -0.5),
     layers=[
         Layer("kick", FOUR_ON_FLOOR, gain_db=-2),

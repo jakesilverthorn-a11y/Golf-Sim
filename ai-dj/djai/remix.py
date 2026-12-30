@@ -333,11 +333,11 @@ def arrange_tropical(layers: list[Layer], sections: list[Section]) -> list[Layer
         part("guitar", "x.x.x.x.x.x.x.x.", beat_v + lift, -15, "picked guitar", notes="A", octave=3, length=3, pan=0.35),
         part("marimba", "..x..x..x..x..x.", late, -15, "marimba", notes="A", octave=4, length=2, pan=-0.35),
         part("pad", "X...............", bars("intro", "verse", "lift", "end", "dj") + drop, -22, "air pad", length=16.5),
-        part("sub", "X.........x.....", lift + beat_v, -9, "soft bass", notes="R", octave=1, length=6),
+        part("sub", "X.........x.....", lift[: len(lift) // 2] + beat_v, -9, "soft bass", notes="R", octave=1, length=6),
         # percussion, a piece at a time
         part("kick", "X.....x.X.......", warm_v[len(warm_v) // 2 :] + lift[len(lift) // 4 :], -12, "soft kick"),
         part("kick", "X...X...X...X...", beat_v[2:], -9, "light kick"),
-        part("kick", "X...X...X...X...", run, -8, "build kick"),
+        part("snap", "x...x...x...x...", run, -12, "build snaps"),  # no low end at all: its return is the drop
         part("tambourine", "..x...x...x...x.", beat_v[4:] + build, -16, "light tambourine", pan=0.2),
         part("hat", "x...x...x...x...", beat_v + build, -18, "light hat"),
         part("shaker", "x.-.x.-.x.-.x.-.", beat_v[len(beat_v) // 2 :] + lift, -17, "light shaker", pan=-0.3),
@@ -1178,7 +1178,7 @@ def _loop(first: int, last: int, count: int) -> list[int]:
 
 def make_form(sections: list[Section], first_sung: int, n_bars: int, intro: int, outro: int, club: bool,
               drop_bars: int, hooks: dict[int, int] | None = None, last_sung: int | None = None, bars_available: int = 0, style: str = "festival",
-              clean: set[int] | None = None, voiced: set[int] | None = None, flow: Flow | None = None) -> Form:
+              clean: set[int] | None = None, voiced: set[int] | None = None, flow: Flow | None = None, slow: bool = False) -> Form:
     """The running order.
 
     intro/outro: extra DJ bars made from the song's own music. The song's original slow intro
@@ -1189,6 +1189,7 @@ def make_form(sections: list[Section], first_sung: int, n_bars: int, intro: int,
     clean: bars that begin between two sung lines: the good places to jump to.
     voiced: bars with singing in them; long stretches without are not worth a dancer's patience.
     hooks: for a chorus starting at bar b, the first bar of its best four-bar melody.
+    slow: at a slow pulse bars are long; half as many bring the first drop after a minute, not two.
     """
     form = Form([], [], [])
     flow = flow or Flow(first=drop_bars, last=drop_bars + PHRASE)
@@ -1227,7 +1228,7 @@ def make_form(sections: list[Section], first_sung: int, n_bars: int, intro: int,
             hook = (hooks or {}).get(lo, lo)
             relaxed = style == "tropical"
             if relaxed and i == 0 and not intro:  # opens on the hook, played softly; the pick-up into her first line stays
-                form.add(_loop(hook, hook + 4, 8), 1, sung=False, kind="intro")
+                form.add(_loop(hook, hook + 4, 4 if slow else 8), 1, sung=False, kind="intro")
                 verse = [b for b in verse if b >= opening]
             elif i == 0 and not intro:
                 before = [b for b in verse if b < opening]
@@ -1242,34 +1243,35 @@ def make_form(sections: list[Section], first_sung: int, n_bars: int, intro: int,
                 form.add(_loop(verse[0], verse[0] + 4, 4) if len(verse) >= 4 else _loop(lo, lo + 4, 4), 1, sung=False, kind="intro")
             if i and not relaxed and len(verse) > 4:
                 verse = verse[len(verse) % 4 :]
-            if len(verse) > (16 if relaxed else 8) and voiced:  # the stretch with most singing in it, near the chorus if it can be
+            if len(verse) > (16 if relaxed and not slow else 8) and voiced:  # the stretch with most singing in it, near the chorus if it can be
                 def worth(p, k):
                     part = verse[p : p + k]
                     return 2.0 * np.mean([b in voiced for b in part]) + 0.6 * any(b in voiced for b in part[:4]) \
                         + 0.2 * (part[0] in (clean or ())) + 0.3 * (p + k == len(verse)) + 0.02 * k
-                spots = [(p, k) for k in ((12, 16) if relaxed else (8, 12, 16, 20, 24)) if k <= len(verse) for p in range(len(verse) % 4, len(verse) - k + 1, 4)]
+                spots = [(p, k) for k in ((8,) if slow else (12, 16) if relaxed else (8, 12, 16, 20, 24)) if k <= len(verse) for p in range(len(verse) % 4, len(verse) - k + 1, 4)]
                 p, k = max(spots, key=lambda x: worth(*x))
                 verse = verse[p : p + k]
             if relaxed and not i and not intro and (first := verse[0] if verse else opening) > 0:
                 form.order[-1], form.sung[-1] = first - 1, True
             if not i or relaxed or len(verse) >= 4:  # a bar or two between intro and lift is only a stumble
                 form.add(verse, 1, kind="verse")
-            half = min(PHRASE, (hi - ready) // 2)
+            half = min(PHRASE // 2 if slow else PHRASE, (hi - ready) // 2)
             climb = half if relaxed else min(half, flow.build)
             form.add(list(range(ready, ready + 2 * half - climb)), 2, kind="lift")
             form.add(list(range(ready + 2 * half - climb, ready + 2 * half)), 2, build=True, kind="build")
             where = len(form.order)
             size = (drop_bars // 2 if i == 0 else drop_bars) if relaxed else flow.last if i else flow.first  # the last one is the biggest
-            if not relaxed:  # the riff, then the chorus over the whole drop; cut_points finds her pick-up
+            quiet = flow.riff if not relaxed else PHRASE if size >= 2 * PHRASE else size
+            if not relaxed or size > quiet:  # the riff, then the chorus over the whole drop; cut_points finds her pick-up
                 whole = max(4, min(16, (hi - hook) // PHRASE * PHRASE))
                 sing = hook if whole >= PHRASE else max(lo, hi - PHRASE)  # never the same four bars over and over
                 answer = hook + 4 if hook + 2 * 4 <= hi else hook  # a longer riff moves on instead of going round four times
-                riff = _loop(hook, hook + 4, PHRASE) + _loop(answer, answer + 4, flow.riff - PHRASE)
-                form.add(riff[:-1] + [max(0, sing - 1)] + _loop(sing, sing + max(PHRASE, whole), size - flow.riff), 3, sung=False, kind="drop")
+                riff = _loop(hook, hook + 4, PHRASE) + _loop(answer, answer + 4, quiet - PHRASE)
+                form.add(riff[:-1] + [max(0, sing - 1)] + _loop(sing, sing + max(PHRASE, whole), size - quiet), 3, sung=False, kind="drop")
             else:
                 form.add(_loop(hook, hook + 4, size), 3, sung=False, kind="drop")
             for j in range(where, len(form.order)):
-                form.sung[j] = (j - where) >= (12 if relaxed else flow.riff)
+                form.sung[j] = (j - where) >= quiet
             at = hi
         if last_sung is None or last_sung < choruses[0][1]:
             form.add(_loop(hook, hook + 4, 4), 1, kind="end")
@@ -1409,28 +1411,31 @@ def play_tropical(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: 
     if not known:
         return out
     lift = 12 * int(np.round((76 - np.median(known)) / 12))
+    last = [None, *(s for s in form.sections if s.kind == "drop")][-1]
     for s in form.sections:
         if s.kind not in ("drop", "intro"):
             continue
-        lines: dict[int, list] = {}
+        lines: dict[tuple, list] = {}
         for p in range(s.start, s.end - 3, 4):
             if form.order[p + 1] != form.order[p] + 1:
                 continue
             riff = tropical_riff([melody.get(form.order[p] + i, []) for i in range(4)], a.key_root, a.mode,
                                  [a.chords[min(p + i, len(a.chords) - 1)] for i in range(4)] if a.chords else [Chord(a.key_root, "maj" if a.mode == "major" else "min")] * 4)
             for i, bar in enumerate(riff):
-                if form.sung[p + i]:  # she has the tune now
+                if form.sung[p + i] and s.kind != "drop":  # she has the tune now
                     continue
                 step = (bars[p + i][-1] - bars[p + i][0]) / 16
-                lines.setdefault((p - s.start) // 8, []).extend(
+                lines.setdefault(((p - s.start) // 8, form.sung[p + i]), []).extend(
                     (bars[p + i][0] + at * step, length * step * 0.92, note + lift, None if fall is None else fall + lift)
                     for at, length, note, fall in bar)
-        for block, events in lines.items():
-            if s.kind == "intro":
+        for (block, under), events in lines.items():
+            if under:  # the riff carries on beneath her chorus, thinner
+                voices = [("panflute", 0, 0.45), ("pluck", 0, 0.45), ("pluck", -12, 0.3)]
+            elif s.kind == "intro":
                 voices = [("panflute", 0, 0.30)]
             else:
                 voices = [("panflute", 0, 0.8), ("pluck", 0, 0.75), ("panflute", -12, 0.5), ("pluck", -12, 0.35)]
-                if block:  # the third flute joins for the second half
+                if block or s is last:  # the third flute joins for the second half and for the last drop
                     voices.append(("panflute", 12, 0.3))
             for kind, octave, gain in voices:
                 out += gain * glide_line([(t, d, m + octave, None if f is None else f + octave) for t, d, m, f in events], sr, n, kind)
@@ -1558,6 +1563,7 @@ def play_hook(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int,
 
 # ---------------------------------------------------------------- the whole thing
 
+BAND_OVER = 5.0  # dB: how far everything else stands over the voice in a tropical drop she sings in (Kygo's Often: 8)
 WORDS_OVER = 1.5  # dB: how far the voice stands above everything else at 1-4 kHz, where words are understood
 
 
@@ -1653,7 +1659,7 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
         lines, beat = sung_lines(stems["vocals"], sr), 60 / a.bpm
         clean = {i for i, b in enumerate(a.bars()) if not any(p < b[0] - beat and q > b[0] + 0.1 for p, q in lines)}
         form = make_form(sections, first_sung, n_bars, intro, outro, club, 16, hooks,
-                         int(words[-1]) if len(words) else None, len(a.bars()), g.form, clean, set(words.tolist()), FLOWS.get(g.name, Flow()))
+                         int(words[-1]) if len(words) else None, len(a.bars()), g.form, clean, set(words.tolist()), FLOWS.get(g.name, Flow()), slow=g.form == "tropical" and a.bpm < 90)
         stems, a = _resequence(stems, sr, a, form.order, form.sung)
         sections = form.sections
     palette = palette or Palette()
@@ -1844,14 +1850,22 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
         # First the music against the voice: sparse under a verse, a wall of sound by the build.
         # (The reference lets the band go 5 dB over the singer; stop short of that, words come first.)
         lead_over = {"verse": 4.0, "lift": -2.0, "build": -3.0, "end": 3.0}
-        fill = np.zeros(len(bars))
+        fill, under = np.zeros(len(bars)), np.zeros(len(bars))
         rest = band + drums0 + sum(buses.values())
         for s in sections:
             if has_vocal and s.kind in lead_over:
                 i = slice(int(bars[s.start][0] * sr), int(bars[s.end - 1 - (s.kind == "build")][-1] * sr))
                 fill[s.start : s.end] = np.clip(_db(vocal[:, i]) - lead_over[s.kind] - _db(rest[:, i]), -6, 12)
+            elif has_vocal and g.form == "tropical" and s.kind == "drop":  # she sings with the band, not in front of a thin one
+                for b in (b for b in range(s.start, s.end) if form.sung[b]):
+                    i = slice(int(bars[b][0] * sr), int(bars[b][-1] * sr))
+                    under[b] = np.clip(_db(vocal[:, i]) + BAND_OVER - _db(rest[:, i]), 0, 7)
             elif s.kind == "ring":
                 fill[s.start : s.end] = fill[s.start - 1]
+        if under.any():  # the tune and the chords only: drums and bass stay where the riff had them
+            under = np.where(under > 0, np.median(under[[b for s in sections if s.kind == "drop" for b in range(s.start, s.end) if form.sung[b]]]), 0)
+            up = _bar_curve(10 ** (under / 20), bars, sr, n, 1.0, ramp=0.05)
+            buses = {r: b * up if r in ("music", "hook") else b for r, b in buses.items()}
         lift = _bar_curve(10 ** (fill / 20), bars, sr, n, 1.0, ramp=0.05)
         band, drums0 = band * lift, drums0 * lift
         buses = {r: b * lift for r, b in buses.items()}
@@ -1861,8 +1875,8 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
         goal = {"intro": -11.5, "verse": -10.0, "lift": -4.0, "build": -2.5, "drop": 0.0, "end": -10.0, "dj": -5.0}
         if big:  # hold more back beforehand: the drop feels as big as the step up to it
             goal.update(lift=-5.0, build=-3.0)
-        if g.form == "tropical":  # an easy lift rather than an explosion
-            goal = {x: v * 0.8 for x, v in goal.items()}
+        if g.form == "tropical":  # nothing bangs, but it opens up: Kygo's drops come in 6 to 8 dB over the bars before
+            goal.update(intro=-10.0, verse=-8.0, lift=-7.0, build=-6.0, end=-9.0)
         level_of = lambda s: _db(whole[:, int(bars[s.start][0] * sr) : int(bars[s.end - 1][-1] * sr)])  # noqa: E731
         base_db = np.median([level_of(s) for s in sections if s.kind == "drop"])
         for s in sections:

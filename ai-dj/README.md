@@ -60,7 +60,8 @@ combination, and click **Use these settings** on any result to go back to it.
    Tropical house has its own form, taken from published breakdowns of Kygo's songs: slowed to about
    103 BPM, piano and strings under the voice, chords and bass bouncing together on every third
    sixteenth (only in the drop), pan flutes in octaves that glide and slide down at the end of the
-   phrase, percussion arriving piece by piece, and a second verse that keeps a light beat.
+   phrase, percussion arriving piece by piece, and a second verse that keeps a light beat. A song too
+   fast for 103 but slow at heart goes to 80 BPM instead, so the singer is moved on, not dragged.
    Progressive house follows published recreations of Avicii's songs: strummed guitar under the
    voice, then piano and saws. The big drops
    are modelled on 13 drops measured in two DJ sets: a riff made from the song's own chorus

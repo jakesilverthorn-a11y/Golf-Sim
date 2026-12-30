@@ -69,3 +69,11 @@ def test_fast_songs_land_at_a_dance_tempo():
         for bpm in range(hi, 210):
             rate, mult = choose_rate(bpm, lo, hi)
             assert 0.94 * lo <= bpm * mult * rate <= hi + 0.5, (bpm, rate, mult)  # the voice only stretches so far
+
+
+def test_tropical_moves_a_slow_song_on_instead_of_dragging_it():
+    from djai.pipeline import rate_for
+    g = genres.get("tropical_house")
+    rate, mult = rate_for(133.8, g)  # a song of 67, counted double
+    assert mult == 0.5 and 133.8 * mult * rate == pytest.approx(80, abs=0.5)
+    assert rate_for(116, g)[1] == 1.0 and 98 <= 116 * rate_for(116, g)[0] <= 108

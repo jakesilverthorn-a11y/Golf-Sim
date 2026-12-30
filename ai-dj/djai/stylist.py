@@ -100,6 +100,7 @@ def spec_to_genre(spec: GenreSpec) -> Genre:
     d = spec.model_dump()
     lo, hi = sorted((d.pop("bpm_min"), d.pop("bpm_max")))
     d["bpm_range"] = (max(50.0, lo), min(200.0, hi))
+    d["slow_range"] = None  # the speed asked for is the speed
     d["eq"] = (d.pop("eq_low_db"), d.pop("eq_mid_db"), d.pop("eq_high_db"))
     for layer in d["layers"]:
         layer["pattern"] = _fix_pattern(layer["pattern"])
