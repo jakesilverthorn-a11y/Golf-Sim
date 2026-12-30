@@ -21,13 +21,14 @@ Newest listener feedback goes first: it outranks everything below it.
    (5 and 9 in total), so it was taken out. An eighth song was left out: nobody could say from its words what the chorus was.
    When it is wrong, the user can type where the chorus starts; one time is enough, the other is found from it.
 2. **Preview.** A change to a remix now takes about 40 s instead of 90, so a separate 30-second preview matters less.
-3. **Beat feel in dance verses.** Beats are heard 30-50 ms late against the grid in EDM and
-   progressive house verses (tropical: 5 ms). Find out if it is the song's own slow strings or a real lag.
-4. **Techno** has no published breakdown behind its drop yet; the other club styles do or use only their own instruments.
-5. **Windows build** of the packaged app has never been run by us; the Linux one passes its self-test.
+3. **Techno** has no published breakdown behind its drop yet; the other club styles do or use only their own instruments.
+4. **Windows build** of the packaged app has never been run by us; the Linux one passes its self-test.
 
 ## Done
 
+- "Late" beats in dance verses were the detector guessing at soft sounds: hits land within 10 ms of the grid.
+- Pitched voices and plain speed changes keep the singer in the middle (she used to be smeared to the sides).
+- Acoustic, celtic and other styles without a drum kit no longer get drum fills or a shaker as loud as a kit.
 - "Chorus starts at": say where the chorus is when the app guesses wrong.
 - Twelve club styles have drops that arrive, grow after eight bars and use their own sounds, not the same saws.
 - Drops are finished like club records: tone and loudness against 65 drops from two DJ sets, no clipping in MP3s.

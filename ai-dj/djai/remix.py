@@ -428,7 +428,7 @@ def arrange_club(layers: list[Layer], sections: list[Section], drop: Drop = Drop
         sound, pattern, octave, length = drop.chords
         out.append(Layer(sound, _rotate(pattern, phase), notes="C", octave=octave, gain_db=-10 + even(sound), length=length, bars=bars("drop"), name="chord rhythm", **quiet()))
     out += [
-        Layer("sub", "X...............", notes="R", octave=1, gain_db=-14, length=15.5, bars=bars("lift") + bars("build", last=3), name="long bass", **quiet()),
+        Layer("sub", "X...............", notes="R", octave=1, gain_db=-14, length=15.5, bars=bars("lift"), name="long bass", **quiet()),
         Layer("crash", "X...............", gain_db=-14, bars=[b for s in drops for b in range(s.start, s.end, 8)] + [s.start for s in sections if s.kind == "lift"], name="crash", **quiet()),
         Layer("snareroll", "............x.xX", gain_db=-10, bars=sorted(fills), name="fill", **quiet()),
         Layer("impact", "X...............", gain_db=-10, bars=[s.start for s in drops], name="impact", **quiet()),

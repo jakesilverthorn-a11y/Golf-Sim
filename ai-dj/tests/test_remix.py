@@ -534,6 +534,7 @@ def test_every_dance_style_drops_on_its_own_sounds():
         assert g.form == "festival" and g.category == "Electronic"
         parts = remix._club_parts(g.layers, secs, [], g.form, genre=name)
         first, later = ({(l.sound, l.pattern) for l in parts if b in l.bars} for b in (26, 34))
+        assert not [l.name for l in parts if remix.role(l.sound) == "bass" and set(l.bars) & set(range(16, 24))]  # gone in the build, so that it can come back
         assert first < later or later - first  # the second half brings something new
         heard[name] = frozenset(first)
     assert len(set(heard.values())) == len(heard)
