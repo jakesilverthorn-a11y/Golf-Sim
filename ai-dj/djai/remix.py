@@ -358,7 +358,6 @@ class Drop:
     says: str = "xxxx"  # in which bars of every four the tune speaks before she sings; the gaps are the point
     gate: float = 0.85  # how much of each note sounds: short is tight, long is lush
     wide: str = ""  # a long chord behind the later bars, for styles that float; without it the gaps stay gaps
-    bed: tuple[str, str] = ("piano", "pluck")  # who plays under the voice before the drop
     loud: tuple[float, float, float, float] = (3.0, -1.0, -0.5, 1.0)  # drums, bass, chords, tune: dB against the voice
 
 
@@ -382,28 +381,81 @@ DROPS = {
     "country_edm": Drop(("strum", 3, 1.8), ("X..X..X.X..X..X.", "X.X..X..X.X..X.."),
                         [("banjo", 0, 1.0), ("fiddle", 0, 0.9), ("guitar", -12, 0.5)], [("fiddle", 12, 0.5), ("anthem", 0, 0.5)], gate=0.7, loud=(3.0, -1.0, 0.5, 2.5)),
     "house": Drop(("piano", 4, 1.5), ("X..X..X...X.X...", "X..X...X..X..X..", "X.X..X....X..X.."),
-                  [("pluck", 0, 1.0), ("supersaw", 0, 0.35)], [("piano", 12, 0.6)], riff="..X..X..X..X....", says=".x.x", gate=0.6, bed=("organ", "pluck"), loud=(3.0, -0.5, 3.5, 0.5)),
+                  [("pluck", 0, 1.0), ("supersaw", 0, 0.35)], [("piano", 12, 0.6)], riff="..X..X..X..X....", says=".x.x", gate=0.6, loud=(3.0, -0.5, 3.5, 0.5)),
     "tech_house": Drop(("organ", 3, 0.9), ("..X.......X..X..", "...X..X.....X..."), [("pluck", 0, 1.0), ("lead", -12, 0.4)], [("lead", 0, 0.3)],
-                       riff="X..X..X.........", says="...x", gate=0.5, bed=("organ", "marimba"), loud=(3.5, 2.0, -2.5, -2.5)),
+                       riff="X..X..X.........", says="...x", gate=0.5, loud=(3.0, 1.0, 1.5, 1.0)),
     "techno": Drop(("power", 2, 0.8), ("X..X..X.........", "..X..X..X..X...."), [("lead", 0, 1.0), ("supersaw", -12, 0.3)], [("lead", 12, 0.3)],
-                   riff="X..X..X..X..X...", says="..xx", gate=0.4, bed=("pad", "lead"), loud=(4.0, 1.0, -3.0, -3.0)),
-    "trance": Drop(("supersaw", 3, 1.2), ("..X...X...X...X.",), [("supersaw", 0, 1.0), ("pluck", 0, 0.7)], [("supersaw", 12, 0.35), ("supersaw", -12, 0.5)],
-                   riff="X.XXX.XXX.XXX.X.", gate=0.7, wide="strings", bed=("pad", "pluck"), loud=(2.5, -0.5, -1.5, 2.0)),
-    "hardstyle": Drop(("supersaw", 3, 3.0), ("X.....X.....X...", "X...X.....X.X..."), [("supersaw", 0, 0.9), ("lead", 0, 0.8)], [("lead", 12, 0.4)],
-                      riff="X...X.X.X...X.X.", gate=0.95, bed=("strings", "bell"), loud=(4.0, -1.0, -2.0, 2.0)),
+                   riff="X..X..X..X..X...", says="..xx", gate=0.4, loud=(3.5, 0.0, 1.0, 1.5)),
+    "trance": Drop(("supersaw", 3, 1.2), ("..X...X...X...X.",), [("pluck", 0, 1.0), ("bell", 0, 0.5), ("supersaw", 0, 0.45)], [("supersaw", 0, 0.5), ("pluck", 12, 0.5)],
+                   riff="X.XXX.XXX.XXX.X.", gate=0.7, wide="strings", loud=(2.5, -0.5, -1.5, 2.0)),
+    "hardstyle": Drop(("supersaw", 3, 3.0), ("X.....X.....X...", "X...X.....X.X..."), [("lead", 0, 1.0), ("lead", 12, 0.5), ("anthem", 0, 0.3)], [("choir", 0, 0.6), ("anthem", 0, 0.3)],
+                      riff="X...X.X.X...X.X.", gate=0.95, loud=(4.0, -1.0, -2.0, 2.0)),
     "dubstep": Drop(("supersaw", 3, 2.5), ("X.............X.", "X.....X........."), [("lead", 0, 1.0), ("chip", 0, 0.3)], [("supersaw", 0, 0.5)],
-                    riff="........X.X.X...", says=".x.x", gate=0.7, bed=("strings", "bell"), loud=(3.0, 3.0, -3.0, -1.0)),
-    "dnb": Drop(("pad", 3, 3.0), ("X.....X.....X...",), [("softlead", 0, 1.0), ("pluck", 0, 0.6)], [("strings", 0, 0.8)],
-                riff="X.....X...X.....", gate=1.0, wide="strings", bed=("piano", "bell"), loud=(3.0, 1.5, -3.0, 0.0)),
+                    riff="........X.X.X...", says=".x.x", gate=0.7, loud=(3.0, 2.5, 0.5, 1.5)),
+    "dnb": Drop(("piano", 4, 1.8), ("X.....X.........", "X..X......X....."), [("softlead", 0, 1.0), ("pluck", 0, 0.6)], [("strings", 0, 0.8)],
+                riff="X.....X...X.....", gate=0.7, wide="strings", loud=(3.0, 0.5, 0.0, 1.5)),
     "future_bass": Drop(("supersaw", 4, 2.8), ("X..X..X.X..X..X.", "X.X...X.X...X.X."), [("bell", 0, 1.0), ("chip", 0, 0.35)], [("softlead", 0, 0.6)],
-                        riff="..X.X.....X.X.X.", gate=0.8, bed=("vibes", "bell"), loud=(2.0, 0.0, 2.0, -1.5)),
+                        riff="..X.X.....X.X.X.", gate=0.8, loud=(2.0, 0.0, 2.0, -1.5)),
     "ukgarage": Drop(("organ", 3, 1.1), ("...X..X.....X...", "..X..X....X..X.."), [("softlead", 0, 1.0), ("pluck", 0, 0.7)], [("vibes", 12, 0.5)],
-                     riff="X..X....X.X..X..", says="x.xx", gate=0.6, bed=("rhodes", "vibes"), loud=(3.0, 2.0, -1.5, -1.0)),
-    "jersey_club": Drop(("pluck", 3, 1.2), ("X..X..X.X.X..X..",), [("bell", 0, 1.0), ("pluck", 0, 0.6)], [("softlead", 0, 0.6)],
-                        gate=0.6, bed=("rhodes", "bell"), loud=(3.5, 1.0, -1.0, 0.0)),
+                     riff="X..X....X.X..X..", says="x.xx", gate=0.6, loud=(3.0, 2.0, -1.5, -1.0)),
+    "jersey_club": Drop(("pluck", 4, 1.0), ("X..X..X.........", "X..X..X...X....."), [("bell", 0, 1.0), ("pluck", 0, 0.6)], [("softlead", 0, 0.6)],
+                        riff="........X.X..X..", gate=0.5, loud=(3.5, 1.0, 0.5, 0.5)),
     "synthwave": Drop(("supersaw", 3, 5.0), ("X.......X.....X.", "X.....X.X......."), [("lead", 0, 1.0), ("softlead", -12, 0.5)], [("supersaw", 0, 0.5)],
-                      riff="X...X.X...X.X...", gate=1.0, wide="strings", bed=("pad", "lead"), loud=(2.0, 0.0, -1.0, 1.0)),
-    "chiptune": Drop(("chip", 3, 1.0), ("X..X..X..X..X.X.",), [("chip", 0, 1.0)], [("chip", 12, 0.5)], riff="X.X.XX..X.X.XX..", gate=0.6, bed=("chip", "chip")),
+                      riff="X...X.X...X.X...", gate=1.0, wide="strings", loud=(2.0, 0.0, -1.0, 1.0)),
+    "chiptune": Drop(("chip", 3, 1.0), ("X..X..X..X..X.X.",), [("chip", 0, 1.0)], [("chip", 12, 0.5)], riff="X.X.XX..X.X.XX..", gate=0.6),
+}
+
+
+@dataclass(frozen=True)
+class Scene:
+    """What happens around the voice before the drop. Parts are (sound, pattern, notes, octave, gain, length)."""
+    verse: tuple  # the first part plays from the start (and in the intro and ending), the rest from halfway
+    lift: tuple
+    build: tuple
+    band: float = 0.7  # how much of the song's own band stays under the verse
+
+
+HOLD, QUARTERS, STEADY, RUN = "X...............", "x...x...x...x...", "x.x.x.x.x.x.x.x.", "xxxxxxxxxxxxxxxx"
+_CLAPS = ("clap", QUARTERS, "R", 2, -4, 1)
+SCENES = {
+    "edm": Scene((("piano", "X.......x.......", "C", 3, -11, 8), ("strings", HOLD, "C", 3, -16, 16.5)),
+                 (("piano", "X..X..X...X.X...", "C", 3, -11, 3), ("strings", HOLD, "C", 4, -15, 16.5), _CLAPS),
+                 (("supersaw", STEADY, "C", 4, -9, 1.6), ("piano", "X..X..X...X.X...", "C", 3, -12, 3), _CLAPS), band=0.55),
+    "house": Scene((("organ", "..x...x...x...x.", "C", 3, -13, 1.6), ("conga", "..x....x..x.x...", "R", 2, -15, 1)),
+                   (("piano", "X..X..X...X.X...", "C", 4, -12, 1.5), ("organ", HOLD, "C", 3, -17, 16), ("conga", "..x....x..x.x...", "R", 2, -14, 1)),
+                   (("piano", STEADY, "C", 4, -11, 1.2), ("organ", HOLD, "C", 4, -15, 16), _CLAPS), band=0.4),
+    "tech_house": Scene((("marimba", "x..x..x...x..x..", "R5", 4, -13, 1.5), ("shaker", RUN, "R", 2, -18, 1)),
+                        (("marimba", "x..x..x...x..x..", "R5", 4, -12, 1.5), ("lead", "..x.......x..x..", "R", 3, -15, 1), ("conga", "..x....x..x.x...", "R", 2, -12, 1)),
+                        (("marimba", RUN, "R5", 4, -13, 1), ("lead", STEADY, "R", 3, -14, 1), _CLAPS), band=0.3),
+    "techno": Scene((("pad", HOLD, "R5", 2, -11, 16.5), ("lead", "x.xx.xx.x.xx.xx.", "R", 3, -18, 0.8)),
+                    (("pad", HOLD, "R5", 2, -12, 16.5), ("lead", "x.xx.xx.x.xx.xx.", "R", 3, -14, 0.8), ("rim", "...x..x....x..x.", "R", 2, -13, 1)),
+                    (("lead", RUN, "R", 4, -14, 0.8), ("pad", HOLD, "R5", 3, -12, 16.5), _CLAPS), band=0.2),
+    "trance": Scene((("strings", HOLD, "C", 3, -13, 16.5), ("bell", QUARTERS, "A", 5, -19, 4)),
+                    (("strings", HOLD, "C", 4, -14, 16.5), ("pluck", RUN, "A", 4, -13, 1.2)),
+                    (("supersaw", RUN, "A", 4, -10, 0.9), ("strings", HOLD, "C", 4, -13, 16.5)), band=0.3),
+    "hardstyle": Scene((("choir", HOLD, "C", 3, -13, 16.5), ("piano", "X.......X.......", "R5", 3, -12, 8)),
+                       (("choir", HOLD, "C", 4, -14, 16.5), ("strings", STEADY, "C", 3, -13, 1.4), _CLAPS),
+                       (("supersaw", "X...X...X...X...", "C", 3, -9, 3), ("choir", HOLD, "C", 4, -13, 16.5), _CLAPS), band=0.35),
+    "dubstep": Scene((("pad", HOLD, "C", 3, -13, 16.5), ("bell", "x.....x...x.....", "A", 5, -18, 5)),
+                     (("strings", HOLD, "C", 3, -14, 16.5), ("bell", "x.....x...x.....", "A", 5, -16, 5), ("snap", "........x.......", "R", 2, -7, 1)),
+                     (("lead", STEADY, "R", 4, -13, 1.2), ("strings", HOLD, "C", 4, -13, 16.5), _CLAPS), band=0.4),
+    "dnb": Scene((("piano", "x.....x.........", "C", 4, -13, 5), ("shaker", RUN, "R", 2, -19, 1)),
+                 (("piano", "x.....x...x.....", "C", 4, -12, 4), ("strings", HOLD, "C", 4, -16, 16.5), ("hat", STEADY, "R", 2, -13, 1), ("rim", "....x.......x...", "R", 2, -10, 1)),
+                 (("strings", STEADY, "C", 4, -12, 1.5), ("piano", "x..x..x...x..x..", "C", 4, -11, 2), ("snare", QUARTERS, "R", 2, -8, 1)), band=0.45),
+    "future_bass": Scene((("pluck", "x..x..x...x..x..", "C", 4, -13, 2), ("snap", "........x.......", "R", 2, -9, 1)),
+                         (("supersaw", "X.....x...x.....", "C", 3, -15, 5), ("bell", "x..x..x...x.x...", "A", 5, -17, 2), ("snap", "........x.......", "R", 2, -7, 1)),
+                         (("supersaw", STEADY, "C", 4, -11, 1.8), ("bell", STEADY, "A", 5, -16, 1.5), _CLAPS), band=0.35),
+    "ukgarage": Scene((("vibes", "...x..x.....x...", "C", 4, -14, 3), ("pad", HOLD, "C", 3, -17, 16.5)),
+                      (("organ", "...x..x.....x...", "C", 4, -13, 1.2), ("vibes", "x.....x...x.....", "A", 5, -16, 3)),
+                      (("organ", STEADY, "C", 4, -12, 1), ("pad", HOLD, "C", 4, -14, 16.5), _CLAPS), band=0.35),
+    "jersey_club": Scene((("bell", "x.....x.....x...", "A", 4, -15, 3), ("pluck", "x..x..x.x.x..x..", "C", 3, -15, 1.5)),
+                         (("pluck", "x..x..x.x.x..x..", "C", 4, -12, 1.5), ("bell", "x.....x.....x...", "A", 5, -16, 3)),
+                         (("pluck", STEADY, "C", 4, -11, 1.2), ("bell", QUARTERS, "A", 5, -14, 2), _CLAPS), band=0.35),
+    "synthwave": Scene((("pad", HOLD, "C", 3, -12, 16.5), ("lead", STEADY, "A", 3, -18, 1.5)),
+                       (("pad", HOLD, "C", 4, -14, 16.5), ("lead", RUN, "A", 4, -16, 0.9), ("bass", STEADY, "R", 1, -13, 1.5)),
+                       (("supersaw", "X...X...X...X...", "C", 4, -11, 3.5), ("lead", RUN, "A", 4, -14, 0.9), ("snare", QUARTERS, "R", 2, -9, 1)), band=0.3),
+    "chiptune": Scene((("chip", QUARTERS, "A", 4, -15, 2),), (("chip", STEADY, "A", 4, -14, 1.2), ("chip", "x...x...x...x...", "R", 2, -14, 3)),
+                      (("chip", RUN, "A", 5, -14, 0.9), ("snare", QUARTERS, "R", 2, -8, 1)), band=0.3),
 }
 FLOWS = {  # bars. Club styles roll on; festival ones stop, climb and hit
     "edm": Flow(riff=16, first=24, last=32),
@@ -428,7 +480,7 @@ def drop_of(genre: str, form: str) -> Drop:
     return DROPS.get(genre) or DROPS.get({"anthem": "edm", "folk": "progressive_house"}.get(form, ""), SAWS)
 
 
-def arrange_club(layers: list[Layer], sections: list[Section], drop: Drop = SAWS, groove: bool = False) -> list[Layer]:
+def arrange_club(layers: list[Layer], sections: list[Section], groove: bool = False, scene: Scene = SCENES["edm"]) -> list[Layer]:
     """Who plays where in a dance remix. The genre's own parts are saved for the drop (and DJ
     intro/outro), so that it is the first time the whole thing is heard."""
     def bars(*kinds, last=None):
@@ -464,20 +516,19 @@ def arrange_club(layers: list[Layer], sections: list[Section], drop: Drop = SAWS
         out.append(replace(l, pattern=_rotate(l.pattern, phase), bars=sorted(play), follow_energy=False))
         if rolling and r in ("drums", "bass"):  # the same beat, further away
             out.append(replace(l, pattern=_rotate(l.pattern, phase), gain_db=l.gain_db - 5, bars=bars("lift") if r == "bass" else rolling, follow_energy=False, name="groove " + l.sound))
-    even = lambda sound: 20 * float(np.log10(match_gain(sound, "piano")))  # noqa: E731 - as loud as a piano would be
-    calm = bars("intro", "verse", "end", "dj")
-    lifted = bars("lift") + bars("build", last=1)
-    under, moving = drop.bed
+    build = bars("build", last=1)
+    for where, parts in ((None, scene.verse), (bars("lift"), scene.lift), (build, scene.build)):
+        for k, (sound, pattern, notes, octave, gain, length) in enumerate(parts):
+            if where is None:
+                on = late if k else bars("intro", "verse", "end")
+            else:
+                on = where
+            if role(sound) == "music":
+                gain += 20 * float(np.log10(match_gain(sound, "piano")))  # as loud as a piano would be
+            out.append(Layer(sound, pattern, notes=notes, octave=octave, gain_db=gain, length=length, bars=on,
+                             name=f"{'verse' if where is None else 'build' if where is build else 'lift'} {sound}", **quiet()))
     out += [
-        Layer("pad", "X...............", notes="C", octave=3, gain_db=-14, length=16.5, bars=calm + lifted, name="held chords", **quiet()),
-        Layer(under, "X.....x.....x...", notes="C", octave=3, gain_db=-13 + even(under), length=5, bars=late + lifted, name=f"soft {under}", **quiet()),
-        Layer(moving, "x..x..x.x..x..x.", notes="A", octave=4, gain_db=-13 + 20 * float(np.log10(match_gain(moving, "pluck"))), length=2.5, bars=lifted, name=f"moving {moving}", **quiet()),
-        Layer("supersaw", "x.x.x.x.x.x.x.x.", notes="C", octave=4, gain_db=-9, length=1.6, bars=bars("build", last=1), name="driving chords", **quiet()),
-        Layer("clap", "x...x...x...x...", gain_db=-4, bars=bars("build", last=1) if groove else lifted, name="claps on every beat", **quiet()),
-        Layer("hat", "..x...x...x...x.", gain_db=-7, bars=lifted, name="lift hat", **quiet()),
-    ]
-    out += [
-        Layer("sub", "X...............", notes="R", octave=1, gain_db=-14, length=15.5, bars=[] if groove else bars("lift"), name="long bass", **quiet()),
+        Layer("sub", "X...............", notes="R", octave=1, gain_db=-14, length=15.5, bars=[] if groove or any(role(x[0]) == "bass" for x in scene.lift) else bars("lift"), name="long bass", **quiet()),
         Layer("crash", "X...............", gain_db=-14, bars=[b for s in drops for b in range(s.start, s.end, 8)] + [s.start for s in sections if s.kind == "lift"], name="crash", **quiet()),
         Layer("snareroll", "............x.xX", gain_db=-10, bars=sorted(fills), name="fill", **quiet()),
         Layer("impact", "X...............", gain_db=-10, bars=[s.start for s in drops], name="impact", **quiet()),
@@ -486,10 +537,11 @@ def arrange_club(layers: list[Layer], sections: list[Section], drop: Drop = SAWS
     return [l for l in out + _rolls(builds) if l.bars]  # rolls: twice as fast every time, then nothing for the last bar
 
 
-def arrange_folk(layers: list[Layer], sections: list[Section]) -> list[Layer]:
+def arrange_folk(layers: list[Layer], sections: list[Section], country: bool = False) -> list[Layer]:
     """Folk-flavoured progressive house, after published recreations of Avicii's songs: guitar alone,
     guitar and voice, a chorus with piano and drums, a build that strips the drums away, then a drop
-    where piano and saws play the same chords (lowest note doubled an octave down) over the guitar."""
+    where piano and saws play the same chords (lowest note doubled an octave down) over the guitar.
+    country: banjo and fiddle where Avicii has a piano."""
     def bars(*kinds):
         return [b for s in sections if s.kind in kinds for b in range(s.start, s.end)]
 
@@ -519,10 +571,13 @@ def arrange_folk(layers: list[Layer], sections: list[Section]) -> list[Layer]:
     out += [
         part("strum", "X.....x.x...x.x.", bars("intro", "end") + verse, -5, "guitar", length=4),
         part("strum", "x...x.x.x.x.x.x.", lift + build, -8, "driving guitar", length=2.5),
-        part("guitar", "x..x..x.x..x..x.", late + lift, -15, "picked guitar", notes="A", octave=4, length=2.5, pan=0.35),
-        part("piano", "X.......x.......", late + bars("end"), -10, "slow piano", length=8),
-        part("piano", "X..x..x...x.x...", lift + build, -8, "piano", length=3),
-        part("piano", "X.......X.......", lift + build + drop, -10, "piano left hand", notes="R", octave=2, length=7),
+        *((part("banjo", "x.xxx.xxx.xxx.xx", late + lift, -15, "picked banjo", notes="A", octave=4, length=1.5, pan=0.35),
+           part("fiddle", "X...............", late + bars("end"), -15, "long fiddle", notes="5", octave=4, length=16),
+           part("fiddle", "X.......x.......", lift + build, -12, "fiddle", notes="R5", octave=5, length=8)) if country else
+          (part("guitar", "x..x..x.x..x..x.", late + lift, -15, "picked guitar", notes="A", octave=4, length=2.5, pan=0.35),
+           part("piano", "X.......x.......", late + bars("end"), -10, "slow piano", length=8),
+           part("piano", "X..x..x...x.x...", lift + build, -8, "piano", length=3),
+           part("piano", "X.......X.......", lift + build + drop, -10, "piano left hand", notes="R", octave=2, length=7))),
         part("pad", "X...............", verse + lift + build + drop + bars("intro", "end", "dj"), -19, "air pad", length=16.5),
         part("supersaw", "X...............", drop, -16, "wide chords", length=16),
         part("supersaw", "x.x.x.x.x.x.x.x.", build, -12, "rising chords", octave=4, length=1.6),
@@ -655,7 +710,7 @@ def _club_parts(layers: list[Layer], sections: list[Section], extra: list[Layer]
     if style == "tropical":
         out = arrange_tropical(layers, sections)
     else:
-        out = arrange_folk(layers, sections) if style == "folk" else arrange_club(layers, sections, drop, flow.groove)
+        out = arrange_folk(layers, sections, genre == "country_edm") if style == "folk" else arrange_club(layers, sections, flow.groove, SCENES.get(genre, SCENES["edm"]))
         out = crowd_drop(out, sections, drop, palette.rhythm, flow.riff)
     out = dress(out, sections, palette, flow.riff)
     ring = [s.start for s in sections if s.kind == "ring"]  # one last chord, left to fade
@@ -1469,6 +1524,9 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     g_bass = np.where((lv >= bass_need) & new_bass, 1 - k, 1.0)
     if club:  # synths take over from the band: it returns for breakdowns, and is a memory in the drop
         role_of = {"intro": 0.9, "verse": 0.7, "lift": 0.35, "build": 0.25, "drop": 0.08, "end": 0.7, "ring": 0.7, "dj": 0.4}
+        if g.name in SCENES:
+            role_of["verse"] = SCENES[g.name].band  # under her, the style plays: with the whole band there every verse was the same
+            role_of["intro"] = role_of["end"] = 0.5 + 0.5 * role_of["verse"]
         if g.form == "tropical":  # piano and strings are the band now
             role_of = {"intro": 0.0, "verse": 0.3, "lift": 0.15, "build": 0.1, "drop": 0.0, "end": 0.4, "ring": 0.4, "dj": 0.2}
         want = np.array([role_of[s.kind] for s in sections for _ in range(s.start, s.end)])

@@ -252,6 +252,16 @@ def stereo_width(y: np.ndarray, width: float = 1.3) -> np.ndarray:
     return np.stack([mid + side, mid - side]).astype(np.float32)
 
 
+def club_width(y: np.ndarray, sr: int, judge: np.ndarray, limit: float = -4.0) -> np.ndarray:
+    """Never wider than club records are, judged on `judge` (the drops): sides at most `limit` dB against the
+    middle between 300 Hz and 5 kHz. 65 professional drops lie from -7.4 to -2.3; ours reached 0, which is
+    hollow on a phone and in a club, where both speakers play the same."""
+    band = lambda x: highpass(lowpass(x, sr, 5000, order=2), sr, 300, order=2)  # noqa: E731
+    power = lambda x: float(np.mean(band(x[None].astype(np.float32)) ** 2)) + 1e-12  # noqa: E731
+    now = 10 * np.log10(power((judge[0] - judge[1]) / 2) / power((judge[0] + judge[1]) / 2))
+    return y if now <= limit else stereo_width(y, max(0.5, 10 ** ((limit - now) / 20)))
+
+
 def filter_sweep(y: np.ndarray, sr: int, start_hz: float = 300.0, end_hz: float = 18000.0, block: int = 2048) -> np.ndarray:
     """Exponential low-pass sweep across the whole clip (a build-up / intro effect)."""
     n = y.shape[1]

@@ -508,6 +508,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
     if club:  # their tone comes before the user's own effects and EQ, or it would undo them
         bars, easy = final.bars(), g.form == "tropical"
         spans = [(int(bars[x.start][0] * sr), int(bars[x.end - 1][-1] * sr)) for x in drops]
+        mix = fx.club_width(mix, sr, np.concatenate([mix[:, i:j] for i, j in spans], axis=1))
         mix, _ = fx.match_tone(mix, sr, np.concatenate([mix[:, i:j] for i, j in spans], axis=1), 0.4 if easy else 0.75)
 
     for name, amount in effects:

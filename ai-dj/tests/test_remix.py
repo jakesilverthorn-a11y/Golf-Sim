@@ -594,3 +594,28 @@ def test_styles_without_a_drum_kit_get_no_drum_fills():
     secs = [S(0, 8, 1), S(8, 24, 2), S(24, 32, 3)]
     sounds = lambda name: {l.sound for l in remix.arrange(genres.get(name).layers, secs, False, False, set())}  # noqa: E731
     assert "snareroll" in sounds("rock") and not {"snareroll", "crash"} & (sounds("acoustic") | sounds("celtic"))
+
+
+def test_styles_differ_before_the_drop_too():
+    S = remix.Section
+    secs = [S(0, 16, 1, kind="verse"), S(16, 24, 2, kind="lift"), S(24, 32, 2, True, kind="build"), S(32, 56, 3, kind="drop"), S(56, 58, 1, kind="ring")]
+    for bar in (12, 20, 28):  # late verse, lift, build
+        seen = {}
+        for name in remix.DROPS:
+            g = genres.get(name)
+            parts = remix._club_parts(g.layers, secs, [], g.form, genre=name)
+            seen[name] = frozenset((l.sound, l.pattern, l.octave) for l in parts if bar in l.bars and remix.role(l.sound) == "music")
+            assert seen[name], (name, bar)  # she is never left without a chord or a tune
+        assert len(set(seen.values())) == len(seen), bar
+    assert set(remix.SCENES) | {"country_edm", "progressive_house"} == set(remix.DROPS)
+
+
+def test_a_drop_is_never_wider_than_a_club_record():
+    from djai import effects as fx
+    rng = np.random.default_rng(1)
+    ratio = lambda y: 10 * np.log10(np.mean((y[0] - y[1]) ** 2) / np.mean((y[0] + y[1]) ** 2))  # noqa: E731
+    wide = fx.bandpass(rng.normal(0, 0.1, (2, 2 * SR)).astype(np.float32), SR, 500, 4000)
+    assert ratio(wide) > -1 and abs(ratio(fx.club_width(wide, SR, wide)) + 4) < 0.3
+    narrow = fx.stereo_width(wide, 0.4)
+    assert fx.club_width(narrow, SR, narrow) is narrow  # nothing to do, nothing done
+    np.testing.assert_allclose(fx.club_width(wide, SR, wide).mean(0), wide.mean(0), atol=1e-6)  # the middle stays

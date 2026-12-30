@@ -24,6 +24,9 @@ djai transform song.mp3 -g avicii -o out.mp3
   plus a `remix.Flow` (bars of riff, drop lengths, build, whether the beat runs under the verse) plus a tempo of
   its own (`bpm_range` narrower than 8% means "always this speed"). Who plays outside the drop: `arrange_club`,
   `arrange_tropical`, `arrange_folk`; `Genre.form` picks.
+- Outside the drop a club style is a `remix.Scene`: who plays under the verse, the lift and the build, and how much of the
+  song's own band stays (`band`). With 70% of the band left in, every style's verse was the same recording again.
+  `effects.club_width` keeps drops as narrow as the pros' (sides -4 dB or less, 0.3-5 kHz): ours had crept to 0.
 - The song's own instrument only colours a drop (`remix.COLOUR`, -8 dB). When it led, all styles of one song were
   the same organ and the listener noticed at once. It leads only when chosen by hand (`Palette.front`).
 - To check that styles differ, render several on *one* song and compare the first drops pairwise (MFCC distance): below
