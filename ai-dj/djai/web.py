@@ -295,7 +295,7 @@ def params_to_options(params: dict, genre: genre_lib.Genre | None = None, mashup
         swing=_num(params, "swing"), builds=None if builds in (None, "") else bool(builds),
         voice=voice, stems={k: float(x) for k, x in (params.get("stems") or {}).items() if x not in (None, "")},
         separation=params.get("separation") or "auto",
-        closeness=min(1.0, max(0.0, _num(params, "closeness", 0.75))), timing=min(1.0, max(0.0, _num(params, "timing", 0.85))), remove_drums=bool(params.get("no_drums")),
+        closeness=min(1.0, max(0.0, _num(params, "closeness", 0.75))), timing=min(1.0, max(0.0, _num(params, "timing", 0.85))), drop_sound=str(params.get("drop_sound") or "match"), remove_drums=bool(params.get("no_drums")),
         mashup=mashup, mashup_part=params.get("mashup_part") or "vocals", mashup_level=_num(params, "mashup_level", 1.0),
         effects=list(fx), eq=tuple(float(x) for x in eq), low_cut=_num(params, "low_cut", 0.0),
         high_cut=_num(params, "high_cut", 0.0), width=_num(params, "width", 1.0), loudness=_num(params, "loudness", -14.0),

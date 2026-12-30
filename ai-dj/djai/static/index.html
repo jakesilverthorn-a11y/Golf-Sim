@@ -157,6 +157,7 @@
     </div>
     <label class="row"><span>Genre intensity</span><input type="range" data-k="intensity" min="0" max="1.5" step="0.05" value="1"><output data-fmt="pct"></output></label>
     <label class="row"><span>Swing</span><input type="range" data-k="swing" data-optional min="0" max="0.4" step="0.01" value="0"><output data-fmt="pct" data-auto="genre"></output></label>
+    <label class="row" title="For dance styles: what plays the tune and chords in the drop"><span>Drop sound</span><select data-k="drop_sound"><option value="match">Match this song</option><option value="style">The style's own</option><option value="acoustic guitar">Acoustic guitar</option><option value="electric guitar">Electric guitar</option><option value="slide guitar">Slide guitar</option><option value="banjo">Banjo</option><option value="piano">Piano</option><option value="electric piano">Electric piano</option><option value="organ">Organ</option><option value="strings">Strings</option><option value="brass">Brass</option><option value="flute">Flute</option><option value="bells">Bells</option><option value="synth">Synth</option></select></label>
     <label class="toggle"><input type="checkbox" data-k="builds"> Build-ups before drops (snare roll, riser, impact)</label>
     <div class="or">or describe any style and Claude designs it</div>
     <input type="text" id="style" data-k="style" placeholder='e.g. "sea shanty", "K-pop", "spaghetti western", "80s arena rock"'>

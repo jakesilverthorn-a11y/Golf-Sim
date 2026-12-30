@@ -45,6 +45,11 @@ combination, and click **Use these settings** on any result to go back to it.
    a build, a beat of near silence, then a drop about 10 dB louder than the verse, whose lead
    plays the singer's own chorus melody and brings the sung line back halfway. Twice, then out;
    bridges and extra choruses are left out. The voice is brightened to a finished-record tone.
+   Every song gets its own drop: another network listens for the instruments in the recording, and
+   those play the tune, the chords and a running line on top of the saws, with a second one joining
+   for the last drop. So a guitar song drops on guitars and a piano song on pianos. The rhythm comes
+   from how the chorus is sung, and recordings that are slightly sharp or flat are moved into tune
+   with the new parts. *Drop sound* in the app (`--drop-sound`) picks the instruments by hand.
    Tropical house has its own form, taken from published breakdowns of Kygo's songs: slowed to about
    103 BPM, piano and strings under the voice, chords and bass bouncing together on every third
    sixteenth (only in the drop), pan flutes in octaves that glide and slide down at the end of the
@@ -178,7 +183,7 @@ effects and feed them back with `--preset`.
   fiddles and pedal steel), use the MusicGen pass.
 - The voice changer transforms the singer's own voice (pitch, character, tuning,
   harmonies, effects). It does not imitate other real singers.
-- The first song you process downloads about 270 MB of models (once). Splitting a 4-minute song
+- The first song you process downloads about 280 MB of models (once). Splitting a 4-minute song
   then takes a few minutes on an ordinary computer. The last five songs' separated parts are kept
   (about 100 MB each, in the `stems` folder next to the app's settings; delete it any time), so
   trying more remixes of them is much quicker, even after closing the app.
@@ -207,6 +212,7 @@ effects and feed them back with `--preset`.
 | `djai/genres.py` | the 45 genre presets and genre mash-ups |
 | `djai/pipeline.py` | remix types, effects list, and the whole chain |
 | `djai/claude.py` | how the app talks to Claude: time limits, form limits, plain errors |
+| `djai/palette.py` | hears which instruments a song uses and chooses the drop's sounds and rhythm |
 | `djai/timing.py` | finds sung syllables and nudges them onto the beat |
 | `djai/producer.py` | AI producer: plain words to settings (Claude) |
 | `djai/stylist.py` | Claude designs presets from text |
@@ -221,7 +227,7 @@ effects and feed them back with `--preset`.
 
 Vocal splitting: UVR-MDX-NET Voc FT (Ultimate Vocal Remover project). Drum and bass splitting:
 KUIELab MDX-Net. Echo removal: Reverb HQ by FoxJoy. Beat tracking: [Beat This!](https://github.com/CPJKU/beat_this) (CPJKU), ONNX
-export from beat_this_cpp. Time-stretching: Rubber Band, through Spotify's Pedalboard (GPLv3).
+export from beat_this_cpp. Instrument recognition: [CED-tiny](https://huggingface.co/mispeech/ced-tiny) (Apache 2.0). Time-stretching: Rubber Band, through Spotify's Pedalboard (GPLv3).
 The models are downloaded from their publishers, not shipped with the app; check their terms, and
 Pedalboard's licence, before distributing or selling a packaged build.
 

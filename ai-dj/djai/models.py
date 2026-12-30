@@ -19,6 +19,8 @@ MODELS: dict[str, tuple[str, str, int]] = {
     "dry": (_UVR + "Reverb_HQ_By_FoxJoy.onnx", "233bb5c6aaa365e568659a0a81211746fa881f8f47f82d9e864fce1f7692db80", 66780123),
     "beats": ("https://raw.githubusercontent.com/mosynthkey/beat_this_cpp/07ab790a9ec2eda8093d52d249e3ec4f0510ee72/onnx/beat_this.onnx",
               "c5c1466e08abdb03fdeb50668a06f244b787d564c212490482231a9cfbe9ccbd", 83077778),
+    "instruments": ("https://huggingface.co/mispeech/ced-tiny/resolve/ace276d29dd0bb3f3517b0fa8cf300738c409019/model.onnx",
+                    "3890f227660be71886ff48633d11a731993e0206db8a486781412c28a0873435", 6681767),
 }
 _sessions: dict[str, object] = {}
 _lock = threading.Lock()

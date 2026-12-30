@@ -25,6 +25,7 @@ from . import warp as wp
 from .analysis import Chord, Analysis, retime
 from .audio import fit_length
 from .genres import ANTHEM, Genre
+from .palette import Palette, match_gain, pick_rhythm
 from .instruments import Layer, glide_line, render_layers, render_note, role
 from .timing import tighten
 
@@ -487,13 +488,43 @@ def crowd_drop(parts: list[Layer], sections: list[Section]) -> list[Layer]:
     return out
 
 
-def _club_parts(layers: list[Layer], sections: list[Section], extra: list[Layer], style: str) -> list[Layer]:
+def dress(parts: list[Layer], sections: list[Section], palette: Palette, crowd: bool) -> list[Layer]:
+    """Give the drops this song's own instruments. The saws stay underneath: they are what makes it big."""
+    kit, joins = palette.kit, palette.joins
+    out = [replace(l, pattern=palette.rhythm) if l.pattern == ANTHEM else l for l in parts]
+    if not kit:
+        return out
+    drops = [s for s in sections if s.kind == "drop"]
+    inside = [b for s in drops for b in range(s.start, s.end)]
+    last = [b for s in drops[-1:] for b in range(s.start, s.end)]
+    saws = [l for l in out if l.name == "chord body"] or [l for l in out if l.sound in ("supersaw", "warmpiano") and set(l.bars or []) & set(inside)]
+    if not saws:
+        return out
+    body = max(saws, key=lambda l: l.gain_db)
+
+    def play(sound, pattern, notes, octave, gain, bars, name):
+        level = body.gain_db + gain + 20 * float(np.log10(match_gain(sound, body.sound)))
+        return Layer(sound, pattern, notes="R" if sound == "power" else notes, octave=octave, gain_db=level, length=2.2 if pattern == body.pattern else 1.5,
+                     bars=sorted(bars), follow_energy=False, name=name)
+
+    out = [replace(l, gain_db=l.gain_db - 4) if l is body and kit.chords[0] != l.sound else l for l in out]
+    if kit.chords[0] != body.sound:
+        out.append(play(kit.chords[0], body.pattern, "C", *kit.chords[1:], inside, f"{palette.main} chords"))
+    out.append(play(*kit.texture, inside, f"{palette.main} runs"))
+    if joins:
+        out.append(play(joins.chords[0], body.pattern, "C", joins.chords[1], joins.chords[2] - 4, last, f"{palette.second} chords"))
+        out.append(play(*joins.texture[:4], joins.texture[4] - 1, [b for b in last if b - last[0] >= PHRASE], f"{palette.second} runs"))
+    return out
+
+
+def _club_parts(layers: list[Layer], sections: list[Section], extra: list[Layer], style: str, palette: Palette = Palette()) -> list[Layer]:
     """A dance remix's parts: the style's arrangement, one last chord, and whatever the user added."""
     out = {"tropical": arrange_tropical, "folk": arrange_folk}.get(style, arrange_club)(layers, sections)
     if style in ANTHEMIC:
         out = crowd_drop(out, sections)
+    out = dress(out, sections, palette, style in ANTHEMIC)
     ring = [s.start for s in sections if s.kind == "ring"]  # one last chord, left to fade
-    out += [Layer("warmpiano" if style == "tropical" else "piano", "X...............", notes="C", octave=3, gain_db=-9, length=30, bars=ring, follow_energy=False, name="last chord"),
+    out += [Layer(palette.kit.ring if palette.kit else "warmpiano" if style == "tropical" else "piano", "X...............", notes="C", octave=3, gain_db=-9, length=30, bars=ring, follow_energy=False, name="last chord"),
             Layer("pad", "X...............", notes="C", octave=3, gain_db=-14, length=32, bars=ring, follow_energy=False, name="last chord pad")]
     singing = [b for s in sections if s.kind not in ("dj", "ring") for b in range(s.start, s.end)]
     out += [l if l.bars is not None else replace(l, bars=singing, follow_energy=False) for l in extra]
@@ -1045,7 +1076,7 @@ def tropical_riff(phrase: list[list], key_root: int, mode: str, chords: list[Cho
     return out
 
 
-def play_tropical(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int) -> np.ndarray:
+def play_tropical(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int, palette: Palette = Palette()) -> np.ndarray:
     """Pan flutes and a soft pluck in octaves, gliding from note to note. Heard alone in the intro first."""
     bars = a.bars()
     out = np.zeros((2, n), dtype=np.float32)
@@ -1078,14 +1109,20 @@ def play_tropical(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: 
                     voices.append(("panflute", 12, 0.3))
             for kind, octave, gain in voices:
                 out += gain * glide_line([(t, d, m + octave, None if f is None else f + octave) for t, d, m, f in events], sr, n, kind)
+            if palette.kit and s.kind == "drop":  # the song's own instrument plays along, plucked under the flutes
+                for sound, up, gain in palette.kit.lead[:1]:
+                    for t, d, m, _ in events:
+                        x = 0.6 * 10 ** (gain / 20) * match_gain(sound, "softlead") * render_note(sound, sr, (440.0 * 2 ** ((m + up - 69) / 12),), d)
+                        i = int(t * sr)
+                        out[:, i : i + x.shape[1]] += x[:, : max(0, n - i)]
     return out
 
 
-# One rhythm for lead, chords and crowd (genres.ANTHEM): three-step hops that land back on the beat.
+# One rhythm for lead, chords and crowd (palette.RHYTHMS). The classic is three-step hops that land back on the beat.
 HOPS = (0, 3, 6, 9, 12, 14)
 
 
-def anthem_line(phrase: list[list], key_root: int, mode: str, chords: list[Chord]) -> list[list]:
+def anthem_line(phrase: list[list], key_root: int, mode: str, chords: list[Chord], hops: tuple[int, ...] = HOPS) -> list[list]:
     """The song's own chorus tune, made to jump to: her notes, on the drop's rhythm, so people know it
     already. Every second bar ends with a leap up; the fourth comes home on one long note.
 
@@ -1102,7 +1139,7 @@ def anthem_line(phrase: list[list], key_root: int, mode: str, chords: list[Chord
         tones = {(chord.root + o) % 12 for o in (0, 4 if chord.quality == "maj" else 3, 7)}
         safe = {t for t in five if all((t - c) % 12 not in (1, 11) for c in tones)} | tones  # never a semitone off the chord
         last = i % 4 == 3
-        steps = HOPS[:5] if last else HOPS
+        steps = hops[:-1] if last else hops
         bar = []
         for j, at in enumerate(steps):
             near = [m for t, m in sung if t <= 16 * i + at + 1]
@@ -1111,9 +1148,9 @@ def anthem_line(phrase: list[list], key_root: int, mode: str, chords: list[Chord
                 note -= 12
             while middle - note > 7:
                 note += 12
-            allowed = tones if at in (0, 12) else safe
+            allowed = tones if at in (0, 12) or last and j == len(steps) - 1 else safe
             note = min(range(int(note) - 6, int(note) + 7), key=lambda c: (c % 12 not in allowed, abs(c - note), c))
-            if i % 2 == 1 and at >= 12 and not last:
+            if i % 2 == 1 and j >= len(steps) - 2 and not last:
                 note = next(c for c in range(note + 3, note + 16) if c % 12 in tones)
             end = steps[j + 1] if j + 1 < len(steps) else 16
             bar.append((at, end - at, note))
@@ -1121,24 +1158,31 @@ def anthem_line(phrase: list[list], key_root: int, mode: str, chords: list[Chord
     return out
 
 
-def anthem_melody(form: Form, melody: dict[int, list], a: Analysis) -> dict[int, list]:
+def anthem_melody(form: Form, melody: dict[int, list], a: Analysis, rhythm: str = ANTHEM) -> dict[int, list]:
     """The anthem for every bar of the drops, by position in the remix."""
     out: dict[int, list] = {}
+    hops = tuple(i for i, c in enumerate(rhythm) if c != ".")
     for s in form.sections:
         for p in range(s.start, s.end - 3, 4) if s.kind == "drop" else ():
             chords = [a.chords[min(p + i, len(a.chords) - 1)] for i in range(4)] if a.chords else [Chord(a.key_root, "maj" if a.mode == "major" else "min")] * 4
-            for i, bar in enumerate(anthem_line([melody.get(form.order[p] + i, []) for i in range(4)], a.key_root, a.mode, chords)):
+            for i, bar in enumerate(anthem_line([melody.get(form.order[p] + i, []) for i in range(4)], a.key_root, a.mode, chords, hops)):
                 out[p + i] = bar
     return out
 
 
-def play_hook(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int, style: str = "festival") -> np.ndarray:
+def play_hook(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int, style: str = "festival",
+              palette: Palette = Palette()) -> np.ndarray:
     """The drop's lead: the sung tune on the style's lead sound, thicker in the second half."""
     centre, first, more = HOOK_SOUNDS.get(style, HOOK_SOUNDS["festival"])
+    like, join = first[0][0], []
+    dressed = lambda kit, db: [(x, up, first[0][2] * match_gain(x, like) * 10 ** ((gain + db) / 20)) for x, up, gain in kit.lead]  # noqa: E731
+    if palette.kit:  # the song's own instrument carries the tune, the synth is its shadow
+        first = [(x, up, gain * (0.5 if x == like else 0.3)) for x, up, gain in first] + dressed(palette.kit, 0)
+        join = dressed(palette.joins, -3) if palette.joins else []
     bars = a.bars()
     out = np.zeros((2, n), dtype=np.float32)
     drops = [s for s in form.sections if s.kind == "drop"]
-    line = anthem_melody(form, melody, a) if style in ANTHEMIC else None
+    line = anthem_melody(form, melody, a, palette.rhythm) if style in ANTHEMIC else None
     tune = lambda p: line.get(p, []) if line is not None else melody.get(form.order[p], [])  # noqa: E731
     known = [x[2] for s in drops for p in range(s.start, s.end) for x in tune(p)]
     if not known:
@@ -1149,7 +1193,7 @@ def play_hook(form: Form, melody: dict[int, list], a: Analysis, sr: int, n: int,
             step = (bars[p][-1] - bars[p][0]) / 16
             under = 0.75 if line and form.sung[p] else 1.0  # steps back when she sings
             for at, length, note in tune(p):
-                voices = first + (more if p - s.start >= (PHRASE if line else (s.end - s.start) // 2) else [])
+                voices = first + (join if s is drops[-1] else []) + (more if p - s.start >= (PHRASE if line else (s.end - s.start) // 2) else [])
                 for sound, octave, gain in voices:
                     f = 440.0 * 2 ** ((note + lift + octave - 69) / 12)
                     x = render_note(sound, sr, (f,), step * (length * 0.85 if line else length + 0.6)) * gain * under
@@ -1173,7 +1217,7 @@ def _ring_out(mix: np.ndarray, i: int, j: int) -> None:
 def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: list[Layer], *, rate: float, beat_mult: float,
           semitones: float = 0.0, gains: dict[str, float] | None = None, intensity: float = 1.0, builds: bool = False,
           intro: int = 0, outro: int = 0, voice=None, overlay: bool = False,
-          closeness: float = 0.75, timing: float = 0.85, fixed: frozenset = frozenset(),
+          closeness: float = 0.75, timing: float = 0.85, fixed: frozenset = frozenset(), palette: Palette | None = None,
           say=lambda m: None, notes: list[str] | None = None) -> tuple[np.ndarray, Analysis, list[Section]]:
     """Returns (mix before mastering, analysis of the result, its sections). `voice` re-voices the vocal stem.
 
@@ -1220,6 +1264,11 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
                          int(words[-1]) if len(words) else None, len(a.bars()), g.form, clean, set(words.tolist()))
         stems, a = _resequence(stems, sr, a, form.order, form.sung)
         sections = form.sections
+    palette = palette or Palette()
+    if club and palette.voiced:
+        palette = replace(palette, rhythm=pick_rhythm([melody[b] for s in sections if s.kind == "drop" for b in form.order[s.start : s.end] if b in melody]))
+        if palette.kit:
+            notes.append(f"the drop plays this song's own instruments: {palette.describe()}")
     bars = a.bars()
     n = stems["vocals"].shape[1]
     level = np.zeros(len(bars), dtype=int)
@@ -1231,7 +1280,7 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     base = list(g.layers)
     everything = base + list(extra)
     extra_ids = set(range(len(base), len(everything)))
-    parts = _club_parts(base, sections, list(extra), g.form) if club else arrange(everything, sections, electronic, builds, extra_ids)
+    parts = _club_parts(base, sections, list(extra), g.form, palette) if club else arrange(everything, sections, electronic, builds, extra_ids)
     if overlay and (intro or outro) and not any(role(l.sound) == "drums" for l in everything):
         edge = [b for s in sections for b in range(s.start, s.end) if b < intro or b >= sections[-1].end - outro]
         parts += [replace(l, bars=edge) for l in DJ_KIT]
@@ -1246,7 +1295,7 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
                 kicks = np.sort(np.concatenate([hits.get(l.name, np.array([])) for l in mine if l.sound in KICKS] or [np.array([])]))
     fxl = [l for l in parts if l.sound in ("riser", "uplifter", "impact")]
     effects = render_layers(fxl, a, sr, n)[0] if fxl else None
-    hook = (play_tropical(form, melody, a, sr, n) if g.form == "tropical" else play_hook(form, melody, a, sr, n, g.form)) if club else None
+    hook = (play_tropical(form, melody, a, sr, n, palette) if g.form == "tropical" else play_hook(form, melody, a, sr, n, g.form, palette)) if club else None
     if hook is not None and not hook.any():
         hook = None
     crowd = club and g.form in ANTHEMIC
@@ -1311,6 +1360,8 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
             if r == "music":  # the kick and bass own the bottom; the chords keep their body
                 here = _bar_curve(np.isin(np.arange(len(bars)), [b for s in sections if s.kind == "drop" for b in range(s.start, s.end)]).astype(float), bars, sr, n, 0.0, ramp=0.01)
                 lean = fx.eq(fx.highpass(buses[r], sr, 130, order=2), sr, mid_db=4, mid_freq=380, high_db=3, high_freq=4500)
+                if palette.kit:
+                    lean = fx.eq(lean, sr, high_db=4, high_freq=8000)
                 buses[r] = buses[r] * (1 - here) + lean * here
     loud = list(np.where(level == 3)[0])
     for r, buf in buses.items():
@@ -1326,6 +1377,8 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
             hook = hook * 10 ** ((ref + 1.0 + 20 * np.log10(max(k, 0.05)) - now) / 20)
             if crowd:  # bright, and no wider than a club system in mono can take
                 hook = fx.stereo_width(fx.eq(hook, sr, high_db=4, high_freq=4500), 0.9)
+                if palette.kit:  # real instruments have less air on top than saws; the drop needs it back
+                    hook = fx.eq(hook, sr, high_db=5, high_freq=8000)
             hook = fx.delay(fx.reverb(hook, sr, size=1.6, mix=0.18), sr, 45.0 / a.bpm, feedback=0.3, mix=0.2)
 
     # ---- space and movement

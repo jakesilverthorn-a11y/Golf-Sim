@@ -25,6 +25,13 @@ djai transform song.mp3 -g avicii -o out.mp3
 - A drop is one idea, not a pile of parts: one rhythm, the song's own tune, kick on top
   (`remix.crowd_drop`, `anthem_line`). A hit remix measured, relative to the drop's total level:
   30-120 Hz -3, 120-1000 Hz about -8, 4-14 kHz -7 to -10 dB, bass ducked about 15 dB on each kick.
+- Drop instruments come from `palette.listen` (CED-tiny on the "other" stem). Checked on 60 tagged ccMixter
+  tracks: scores above 0.08 are nearly always right, quiet or busy tracks score near zero and fall back to the
+  style's sounds. To see if a swap is audible, compare the drop before and after *for the same song* (MFCC
+  distance: synth for synth is 7-10, a real change 20+). Two songs' drops differ by about 27 whatever plays.
+- The beat detector changes its count inside fast songs (200 here, 100 there) and can follow a cross-rhythm.
+  Unfixed, whole passages play at double speed on the steady grid. `_fill_beats` and `_bridge` repair it; check
+  that no gap in `Analysis.beats` strays more than 15% from the median. Bass hits on the beat are good evidence.
 - One song is not a test. "Young and Beautiful" has a chorus far louder than its verse, which hid that chorus
   detection failed on bands. Check arrangement changes on several styles; ccMixter has openly licensed songs
   with singing (keep them out of the repo). Six were used: country without a repeated word, pop, 165 BPM rock

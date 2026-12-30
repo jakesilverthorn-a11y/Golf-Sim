@@ -4,7 +4,7 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## Waiting to hear back
 
-- Joins around sung lines, and the hit that ends each drop.
+- Drops that use each song's own instruments and rhythm (*Drop sound*).
 - The drop rebuilt from two DJ sets, and the new Country EDM style.
 - The rebuilt drop (EDM and Avicii style) and looser vocal phrasing: measured against a hit remix, not heard.
 - EDM with more bass and a proper ending; tropical house rebuilt from Kygo breakdowns.
@@ -12,6 +12,7 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## Next
 
+0. **Chorus starts.** Still a few seconds off on some songs (soul, indie). Words would settle it.
 1. **Preview.** Hear about 30 seconds around the first drop before waiting for the whole remix.
 2. **Progress and Cancel** for a remix, with time left.
 3. **Beat feel in dance verses.** Beats are heard 30-50 ms late against the grid in EDM and
@@ -22,6 +23,9 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## Done
 
+- Drops matched to the song: instruments, rhythm, tuning.
+- Fast songs keep one speed: passages the beat detector counted in half time used to play twice as fast.
+- Voice joins between sung lines ("this is much better"); each drop ends on a hit.
 - Vocal timing: words land on the beat (median lateness 20 ms to 0), with a Timing slider.
 - One-line Windows installer and updater.
 - Crowd drop: one tune on one rhythm, hard pump, the chorus sung over the drop, a bigger second drop.
@@ -35,6 +39,7 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## What listeners said
 
+- "This is getting seriously good." Drops should use different instruments on different songs, matching the song.
 - "Getting much better", but the voice was cut mid-line where a drop ended, and it must work for other songs
   too. Joins now follow sung lines, and choruses are found by what repeats, not by what is loud.
 - The rest of that section (first drop, bars 9-16) was "not at all in part with the song": the voice was

@@ -19,7 +19,7 @@ from typing import Callable
 import numpy as np
 
 from . import effects as fx
-from . import remix
+from . import palette, remix
 from .analysis import Analysis, analyze, refine_with_stems, retime
 from .audio import SR, fit_length
 from .genres import Genre, fuse
@@ -154,6 +154,7 @@ class TransformOptions:
     builds: bool | None = None  # snare roll + riser + impact before big drops (None = genre default)
     # the original recording
     closeness: float = 0.75  # how near the singer sounds: 1 = right at your ear, 0 = as far off as the record
+    drop_sound: str = "match"  # "match" = instruments heard in the song, "style" = the style's own, or a name from palette.FAMILIES
     timing: float = 0.85  # how firmly the singer's words are pulled onto the new beat (0 = as sung)
     voice: VoiceOptions | None = None
     stems: dict[str, float] = field(default_factory=dict)  # vocals/drums/bass/other gain overrides
@@ -248,6 +249,18 @@ def _resolve_genre(opts: TransformOptions) -> Genre | None:
     return g
 
 
+def _choose_palette(wish: str, band: np.ndarray, sr: int, say) -> palette.Palette:
+    """The drop's instruments: heard in the song, named by the user, or left to the style."""
+    if wish == "style":
+        return palette.Palette(voiced=False)
+    if wish in palette.KITS:
+        return palette.Palette(wish)
+    if wish != "match":
+        raise ValueError(f"unknown drop sound {wish!r}; choose match, style, or one of: {', '.join(palette.FAMILIES)}")
+    say("listening for the instruments in this song")
+    return palette.Palette(*palette.choose(palette.listen(band, sr, say)))
+
+
 def _key_distance(src_root: int, src_mode: str, dst_root: int, dst_mode: str) -> int:
     """Semitones to move a song from one key to another (relative major/minor count as the same)."""
     rel = lambda r, m: r if m == "major" else (r + 3) % 12  # noqa: E731
@@ -288,7 +301,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
     parts = list(opts.add) + (list(opts.layers) if g is None and opts.layers else [])
     intro, outro = opts.intro_bars or mode.intro_bars, opts.outro_bars or mode.outro_bars
     rebuild = bool((g and intensity > 0) or parts or intro or outro) and len(original.bars()) >= 4
-    stems = None
+    stems, off, colours = None, 0.0, None
     if rebuild:
         from . import stems as splitter
 
@@ -301,6 +314,12 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
                 room = stems["vocals"] - dry
                 stems["vocals"] = dry + room * (1 - min(1.0, opts.closeness * 1.2)) ** 1.5
                 notes.append("took the room echo off the singer")
+        off = palette.tuning(stems["other"] + stems["bass"], sr) if g and intensity > 0 else 0.0
+        off = off if abs(off) >= 5 else 0.0
+        if off:
+            notes.append(f"the recording is tuned {abs(off):.0f} cents {'sharp' if off > 0 else 'flat'}; moved it to match the new instruments")
+        if g and g.category == "Electronic" and intensity > 0:
+            colours = _choose_palette(opts.drop_sound, stems["other"], sr, say)
         if original.meter == 3:
             notes.append("this song sounds like it's in 3/4; the new parts are in 4/4, so they may not sit well")
 
@@ -371,10 +390,10 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
         builds = opts.builds if opts.builds is not None else style.builds
         by_hand = {k for k in opts.stems if k in gains} | {k for k in mode.stems}
         mix, final, plan = remix.build(
-            stems, sr, current, style, parts, rate=rate, beat_mult=beat_mult, semitones=semitones, gains=gains,
+            stems, sr, current, style, parts, rate=rate, beat_mult=beat_mult, semitones=semitones - off / 100, gains=gains,
             intensity=intensity if style is g else 1.0, builds=builds, intro=intro, outro=outro,
             voice=revoice if voice_opts else None, overlay=style is not g,
-            closeness=min(1.0, max(0.0, opts.closeness)), timing=min(1.0, max(0.0, opts.timing)), fixed=frozenset(by_hand), say=say, notes=notes)
+            closeness=min(1.0, max(0.0, opts.closeness)), timing=min(1.0, max(0.0, opts.timing)), fixed=frozenset(by_hand), palette=colours, say=say, notes=notes)
         if any(x.kind == "drop" for x in plan):
             club = True
             notes.append("dance form: quiet verse, lifted chorus, build, drop, twice; bridge and repeats left out")

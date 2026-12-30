@@ -51,3 +51,24 @@ def test_retime_half_time():
     r = retime(_toy(), rate=1.0, beat_mult=0.5)
     assert r.bpm == 60
     assert np.allclose(np.diff(r.beats[:4]), 1.0)
+
+
+def test_a_detector_that_switches_between_counts_keeps_one_speed():
+    from djai.analysis import _fill_beats
+
+    p = 0.3
+    fast = np.arange(400) * p
+    for keep in (lambda i: i < 96 or i >= 200 or i % 2 == 0, lambda i: i % 2 == 0 or 300 <= i < 340):
+        heard = np.array([t for i, t in enumerate(fast) if keep(i)])
+        gaps = np.diff(_fill_beats(heard))
+        assert gaps.max() / gaps.min() < 1.05  # one count from start to end
+    drift = np.cumsum(np.linspace(0.5, 0.56, 200))  # a band slowing down is left alone
+    assert np.allclose(_fill_beats(drift), drift)
+
+
+def test_a_cross_rhythm_does_not_bend_the_beat():
+    from djai.analysis import _fill_beats
+
+    steady = np.arange(300) * 0.36
+    heard = np.concatenate([steady[:120], steady[120] + np.arange(24) * 0.48, steady[152:]])  # 32 beats heard as 24
+    assert np.allclose(_fill_beats(heard), steady, atol=0.01)

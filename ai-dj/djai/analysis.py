@@ -196,19 +196,49 @@ def smooth_beats(beats: np.ndarray, span: int = 9) -> np.ndarray:
 
 
 def _fill_beats(beats: np.ndarray) -> np.ndarray:
-    """Insert beats the detector skipped and drop doubled ones, so counting in fours stays right."""
+    """Insert beats the detector skipped and drop doubled ones, so counting in fours stays right.
+
+    Detectors also change their mind about a fast song: 200 to the minute here, 100 there. Every
+    stretch is brought to the song's usual count, or half of it would be played at double speed.
+    """
     if len(beats) < 8:
         return beats
+    usual = float(np.median(np.diff(beats)))
     out = [beats[0]]
     for i in range(1, len(beats)):
         near = np.diff(beats[max(0, i - 8) : i + 8])
         p = float(np.median(near))
+        if 1.6 < p / usual < 2.5:
+            p /= 2
+        elif 0.4 < p / usual < 0.625:
+            p *= 2
         gap = beats[i] - out[-1]
         if gap < 0.55 * p:
             continue
         k = int(round(gap / p))
         out += [out[-1] + gap * j / k for j in range(1, k)] if k >= 2 else []
         out.append(beats[i])
+    return _bridge(np.array(out))
+
+
+def _bridge(beats: np.ndarray, longest: float = 20.0) -> np.ndarray:
+    """Carry a steady count across a short stretch where the detector followed a cross-rhythm instead."""
+    gaps = np.diff(beats)
+    odd = np.abs(gaps / np.median(gaps) - 1) > 0.15
+    out, i = [beats[0]], 0
+    while i < len(gaps):
+        j = i
+        while j < len(gaps) and odd[j]:
+            j += 1
+        before, after = gaps[max(0, i - 16) : i], gaps[j : j + 16]
+        if j - i >= 3 and min(len(before), len(after)) >= 8 and beats[j] - beats[i] <= longest \
+                and abs(np.median(before) / np.median(after) - 1) < 0.04:
+            n = max(1, int(round((beats[j] - beats[i]) / np.median(np.concatenate([before, after])))))
+            out += list(np.linspace(beats[i], beats[j], n + 1)[1:])
+            i = j
+        else:
+            out.append(beats[i + 1])
+            i += 1
     return np.array(out)
 
 
