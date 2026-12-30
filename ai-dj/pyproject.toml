@@ -37,7 +37,7 @@ ai-dj = "djai.desktop:main"
 packages = ["djai"]
 
 [tool.setuptools.package-data]
-djai = ["static/*.html", "static/*.png", "static/*.ico"]
+djai = ["static/*.html", "static/*.png", "static/*.ico", "samples/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

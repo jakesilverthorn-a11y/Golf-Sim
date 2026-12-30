@@ -1,7 +1,7 @@
-"""Synthesised instruments and a step sequencer that locks them to a song's beat grid.
+"""Instruments and a step sequencer that locks them to a song's beat grid.
 
-Everything is generated from scratch (no samples), so it ships with no assets and every
-sound is tuned to the song's own chords.
+Synths and drum machines are generated from scratch; acoustic instruments play recorded notes (sampler.py).
+Every sound is tuned to the song's own chords.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from functools import lru_cache
 import numpy as np
 from scipy import signal
 
+from .sampler import LOUD, hit, play
 from .analysis import Analysis, Chord
 
 
@@ -202,37 +203,9 @@ def sub(sr, freqs, dur):
     return (x * _env(n, sr, 0.005, 0.3, 0.8, 0.03)).astype(np.float32)
 
 
-def upright(sr, freqs, dur):
-    """Plucked acoustic/upright bass for country, jazz, folk."""
-    n = int(max(dur, 0.3) * sr)
-    x = _karplus(freqs[0], n, sr, decay=0.992, brightness=0.15, seed=3)
-    x = _filt(x, sr, "lowpass", 900)
-    return (x * _env(n, sr, 0.002, 0.5, 0.4, 0.04) * 1.6).astype(np.float32)
-
-
 def pluck(sr, freqs, dur):
     n = int(max(dur, 0.25) * sr)
     return sum(_karplus(f, n, sr, 0.995, 0.6, seed=i) for i, f in enumerate(freqs)).astype(np.float32) / max(1, len(freqs)) ** 0.5
-
-
-def banjo(sr, freqs, dur):
-    n = int(max(dur, 0.3) * sr)
-    x = sum(_karplus(f * 2, n, sr, 0.985, 0.95, seed=7 + i) for i, f in enumerate(freqs))
-    x = _filt(x, sr, "highpass", 300)
-    return (x * 0.8).astype(np.float32)
-
-
-def strum(sr, freqs, dur):
-    """Acoustic guitar strum: chord tones spread across two octaves, slightly staggered."""
-    n = int(max(dur, 0.35) * sr)
-    voicing = sorted(list(freqs) + [freqs[0] * 2, freqs[-1] * 2])
-    out = np.zeros(n, dtype=np.float32)
-    for i, f in enumerate(voicing):
-        off = int(i * 0.012 * sr)
-        if off < n:
-            out[off:] += _karplus(f, n - off, sr, 0.994, 0.55, seed=60 + i)
-    out = _filt(out, sr, "highpass", 90)
-    return (out * _env(n, sr, 0.001, dur, 0.6, 0.05) / len(voicing) ** 0.5).astype(np.float32)
 
 
 def supersaw(sr, freqs, dur):
@@ -293,17 +266,6 @@ def pad(sr, freqs, dur):
     return (out * _env(n, sr, min(0.4, dur / 3), 0.1, 1.0, min(0.5, dur / 3)) / (2 * len(freqs)) ** 0.5).astype(np.float32)
 
 
-def piano(sr, freqs, dur):
-    n = int(max(dur, 0.4) * sr)
-    t = np.arange(n) / sr
-    out = np.zeros(n)
-    for f in freqs:
-        for k, amp in ((1, 1.0), (2, 0.45), (3, 0.22), (4, 0.12), (5, 0.06)):
-            out += amp * np.sin(2 * np.pi * f * k * 1.0005 ** k * t) * np.exp(-t * (2.5 + k * 1.2))
-    out *= _env(n, sr, 0.002, 1.0, 1.0, 0.06)
-    return (out / len(freqs) ** 0.5 * 0.6).astype(np.float32)
-
-
 def warmpiano(sr, freqs, dur):
     """Soft, close piano: slightly stretched partials, detuned string pairs, felt hammer, long singing decay."""
     n = int((max(dur, 0.3) + 0.12) * sr)
@@ -322,33 +284,11 @@ def warmpiano(sr, freqs, dur):
     return (out / len(freqs) ** 0.5 * _env(n, sr, 0.004, 1.0, 1.0, 0.12) * 0.7).astype(np.float32)
 
 
-def rhodes(sr, freqs, dur):
-    n = int(max(dur, 0.4) * sr)
-    t = np.arange(n) / sr
-    out = np.zeros(n)
-    for f in freqs:
-        mod = np.sin(2 * np.pi * f * t) * 1.2 * np.exp(-t * 6)
-        out += np.sin(2 * np.pi * f * t + mod) * np.exp(-t * 1.8)
-    out *= 1 + 0.25 * np.sin(2 * np.pi * 4.5 * t)  # tremolo
-    out *= _env(n, sr, 0.003, 1.0, 1.0, 0.08)
-    return (out / len(freqs) ** 0.5 * 0.5).astype(np.float32)
-
-
 def organ(sr, freqs, dur):
     n = int(dur * sr)
     t = np.arange(n) / sr
     out = sum(a * np.sin(2 * np.pi * f * m * t) for f in freqs for m, a in ((0.5, 0.6), (1, 1.0), (2, 0.5), (3, 0.25), (4, 0.15)))
     return (out * _env(n, sr, 0.005, 0.05, 0.9, 0.02) / (2.5 * len(freqs) ** 0.5)).astype(np.float32)
-
-
-def power(sr, freqs, dur):
-    """Distorted power chord (root, fifth, octave) for rock."""
-    n = int(dur * sr)
-    root = freqs[0]
-    x = sum(_saw(f, n, sr) for f in (root, root * 1.4983, root * 2))
-    x = np.tanh(4 * x)
-    x = _filt(_filt(x, sr, "lowpass", 3500), sr, "highpass", 80)
-    return (x * _env(n, sr, 0.003, 0.2, 0.8, 0.03) * 0.5).astype(np.float32)
 
 
 def lead(sr, freqs, dur):
@@ -368,22 +308,6 @@ def hardkick(sr, freqs, dur):
     f = 50 + 200 * np.exp(-t * 18)
     x = np.tanh(6 * np.sin(2 * np.pi * np.cumsum(f) / sr)) * np.exp(-t * 4.5)
     return (_filt(x, sr, "lowpass", 2500) * 0.9).astype(np.float32)
-
-
-def cowbell(sr, freqs, dur):
-    n = int(0.25 * sr)
-    t = np.arange(n) / sr
-    x = np.sign(np.sin(2 * np.pi * 587 * t)) + np.sign(np.sin(2 * np.pi * 845 * t))
-    return (_filt(x, sr, "bandpass", (500, 3000)) * np.exp(-t * 14) * 0.35).astype(np.float32)
-
-
-def conga(sr, freqs, dur):
-    n = int(0.3 * sr)
-    t = np.arange(n) / sr
-    f = 200 + 60 * np.exp(-t * 40)
-    x = np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t * 14)
-    slap = _filt(_noise(n, 61), sr, "bandpass", (1000, 4000)) * np.exp(-t * 120) * 0.3
-    return (x + slap).astype(np.float32)
 
 
 def clave(sr, freqs, dur):
@@ -480,58 +404,6 @@ def chip(sr, freqs, dur):
     return (out * _env(n, sr, 0.001, 0.08, 0.7, 0.01) * 0.3).astype(np.float32)
 
 
-def strings(sr, freqs, dur):
-    """String section: many slightly detuned saws with vibrato and a slow bow attack."""
-    n = int(dur * sr)
-    t = np.arange(n) / sr
-    out = np.zeros(n)
-    rng = np.random.default_rng(13)
-    for f in freqs:
-        for _ in range(4):
-            vib = 1 + 0.004 * np.sin(2 * np.pi * rng.uniform(4.5, 6) * t + rng.uniform(0, 6))
-            ph = 2 * np.pi * np.cumsum(f * rng.uniform(0.997, 1.003) * vib) / sr
-            out += sum(np.sin(k * ph) / k for k in range(1, 9))
-    out = _filt(out.astype(np.float32), sr, "lowpass", 4500)
-    return (out * _env(n, sr, min(0.25, dur / 3), 0.1, 1.0, min(0.3, dur / 3)) / (4 * len(freqs)) ** 0.5 * 0.5).astype(np.float32)
-
-
-def brass(sr, freqs, dur):
-    """Brass stab: saws through a filter that opens on the attack."""
-    n = int(dur * sr)
-    out = np.zeros(n, dtype=np.float32)
-    for f in freqs:
-        out += _saw(f, n, sr) + _saw(f * 1.004, n, sr, phase=0.7)
-    env = _env(n, sr, 0.03, 0.15, 0.75, 0.05)
-    bright = _filt(out, sr, "lowpass", 3500)
-    dark = _filt(out, sr, "lowpass", 900)
-    att = np.exp(-np.arange(n) / sr * 6)
-    return ((dark + (bright - dark) * att) * env / (2 * len(freqs)) ** 0.5 * 0.6).astype(np.float32)
-
-
-def fiddle(sr, freqs, dur):
-    """Solo fiddle line with vibrato that develops over the note."""
-    n = int(dur * sr)
-    t = np.arange(n) / sr
-    f = freqs[0]
-    vib = 1 + 0.006 * np.sin(2 * np.pi * 5.5 * t) * np.minimum(1, t / 0.3)
-    ph = 2 * np.pi * np.cumsum(f * vib) / sr
-    x = sum(np.sin(k * ph) / k ** 0.9 for k in range(1, 12))
-    x = _filt(_filt(x.astype(np.float32), sr, "bandpass", (250, 6000)), sr, "highpass", 200)
-    return (x * _env(n, sr, 0.05, 0.1, 0.9, 0.04) * 0.25).astype(np.float32)
-
-
-def accordion(sr, freqs, dur):
-    n = int(dur * sr)
-    t = np.arange(n) / sr
-    out = np.zeros(n)
-    for f in freqs:
-        for det in (0.997, 1.003):  # musette tuning
-            ph = 2 * np.pi * f * det * t
-            out += np.sign(np.sin(ph)) * 0.4 + np.sin(2 * ph) * 0.3
-    out = _filt(out.astype(np.float32), sr, "lowpass", 3000)
-    return (out * _env(n, sr, 0.04, 0.05, 0.95, 0.05) / (2 * len(freqs)) ** 0.5 * 0.4).astype(np.float32)
-
-
 def _bell_partials(sr, freqs, dur, partials, decay):
     n = int(max(dur, 0.6) * sr)
     t = np.arange(n) / sr
@@ -542,33 +414,8 @@ def _bell_partials(sr, freqs, dur, partials, decay):
     return (out * _env(n, sr, 0.001, 1.0, 1.0, 0.05) / len(freqs) ** 0.5).astype(np.float32)
 
 
-def marimba(sr, freqs, dur):
-    return _bell_partials(sr, freqs, dur, [(1, 1.0, 6), (4, 0.35, 14), (9.9, 0.08, 30)], 1.0) * 0.6
-
-
-def vibes(sr, freqs, dur):
-    x = _bell_partials(sr, freqs, dur, [(1, 1.0, 1.2), (4, 0.25, 3), (10, 0.05, 6)], 1.0)
-    t = np.arange(len(x)) / sr
-    return (x * (1 + 0.3 * np.sin(2 * np.pi * 5 * t)) * 0.45).astype(np.float32)
-
-
-def steelpan(sr, freqs, dur):
-    return _bell_partials(sr, freqs, dur, [(1, 1.0, 3), (2, 0.6, 4), (3, 0.25, 6), (4.02, 0.12, 8)], 1.0) * 0.45
-
-
 def bell(sr, freqs, dur):
     return _bell_partials(sr, freqs, dur, [(1, 1.0, 1.0), (2.76, 0.5, 1.6), (5.4, 0.25, 2.5), (8.93, 0.12, 4)], 1.0) * 0.4
-
-
-def flute(sr, freqs, dur):
-    n = int(dur * sr)
-    t = np.arange(n) / sr
-    f = freqs[0]
-    vib = 1 + 0.004 * np.sin(2 * np.pi * 5 * t)
-    ph = 2 * np.pi * np.cumsum(f * vib) / sr
-    tone = np.sin(ph) + 0.15 * np.sin(2 * ph)
-    breath = _filt(_noise(n, 17), sr, "bandpass", (f, min(f * 4, 9000))) * 0.12
-    return ((tone + breath) * _env(n, sr, 0.06, 0.1, 0.9, 0.06) * 0.4).astype(np.float32)
 
 
 def glide_line(events: list[tuple], sr: int, n: int, kind: str = "panflute", glide: float = 0.022) -> np.ndarray:
@@ -620,40 +467,211 @@ def panflute(sr, freqs, dur):
     return sum(glide_line([(0.0, dur, 69 + 12 * np.log2(f / 440), None)], sr, n) for f in freqs).mean(axis=0).astype(np.float32)
 
 
-def choir(sr, freqs, dur):
-    """'Aah' choir pad: buzzy voices filtered through vowel formants."""
-    n = int(dur * sr)
+def _swept(f: float, n: int, sr: int, shape, pitch=1.0, detune=(0.0,), odd: float = 1.0, top: float = 11000.0) -> np.ndarray:
+    """A saw built from its overtones, each following `shape(hz) -> gain over time`: a synth filter that can move
+    as fast as it likes without clicking. pitch: a curve to bend the note by; odd < 1 hollows it out like a square."""
+    out = np.zeros(n)
+    step = max(1, sr // 1000)
+    slow, fine = np.arange(0, n + step, step), np.arange(n)
+    for d in detune:
+        ph = 2 * np.pi * np.cumsum(np.broadcast_to(np.asarray(f * 2 ** (d / 12) * pitch, dtype=float), (n,))) / sr + 7.1 * d
+        for k in range(1, max(2, min(64, int(top / f))) + 1):
+            g = np.broadcast_to(np.asarray(shape(k * f, slow / sr), dtype=float), slow.shape)
+            if g.max() > 1e-3:
+                out += np.sin(k * ph) / k * np.interp(fine, slow, g) * (odd if k % 2 == 0 else 1.0)
+    return out / len(detune) ** 0.5
+
+
+def _low(cut, reso: float = 0.0):
+    """Shape of a synth low-pass whose cutoff moves: cut(t) in Hz; reso lifts what lies at the cutoff."""
+    def shape(hz, t):
+        x = hz / cut(t)
+        return (1 + reso * np.exp(-((np.log2(x) / 0.22) ** 2))) / (1 + x**4) ** 0.75
+    return shape
+
+
+def _vowel(peaks):
+    """Shape of a mouth: peaks(t) gives (Hz, gain, width in octaves) for each formant."""
+    return lambda hz, t: 0.05 + sum(g * np.exp(-((np.log2(hz / c) / w) ** 2)) for c, g, w in peaks(t))
+
+
+def hoover(sr, freqs, dur):
+    """The old rave hoover: a swarm of saws sliding up into the note, with a growl an octave below."""
+    n = int(max(dur, 0.12) * sr)
     t = np.arange(n) / sr
-    src = np.zeros(n)
-    rng = np.random.default_rng(23)
-    for f in freqs:
-        for _ in range(3):
-            vib = 1 + 0.005 * np.sin(2 * np.pi * rng.uniform(4.5, 6) * t + rng.uniform(0, 6))
-            ph = 2 * np.pi * np.cumsum(f * rng.uniform(0.996, 1.004) * vib) / sr
-            src += sum(np.sin(k * ph) / k for k in range(1, 20))
-    src = src.astype(np.float32)
-    out = sum(_filt(src, sr, "bandpass", (fc * 0.85, fc * 1.15)) * g for fc, g in ((730, 1.0), (1090, 0.5), (2440, 0.25)))
-    return (out * _env(n, sr, min(0.3, dur / 3), 0.1, 1.0, min(0.3, dur / 3)) / (3 * len(freqs)) ** 0.5 * 0.9).astype(np.float32)
+    bend = 2 ** (-5 * np.exp(-t * 28) / 12) * (1 + 0.006 * np.sin(2 * np.pi * 6.5 * t))
+    f = freqs[0]
+    x = _swept(f, n, sr, _low(lambda u: 5200 + 0 * u, 0.2), bend, (-0.3, -0.12, 0.12, 0.3)) + 0.7 * _swept(f / 2, n, sr, _low(lambda u: 2600 + 0 * u), bend, (0.0,), odd=0.3)
+    return (np.tanh(1.3 * x) * _env(n, sr, 0.008, 0.3, 0.8, 0.04) * 0.6).astype(np.float32)
 
 
-def guitar(sr, freqs, dur):
-    """Clean electric guitar chord (slightly overdriven pluck)."""
-    n = int(max(dur, 0.25) * sr)
+def acid(sr, freqs, dur):
+    """The 303: one saw through a filter that squeals shut."""
+    n = int(max(dur, 0.1) * sr)
+    x = _swept(freqs[0], n, sr, _low(lambda u: 380 + 3400 * np.exp(-u * 13), 5.0))
+    return (np.tanh(1.1 * x) * _env(n, sr, 0.003, 0.18, 0.5, 0.02) * 0.6).astype(np.float32)
+
+
+def stab(sr, freqs, dur):
+    """House and rave chord stab: bright for an instant, then gone, like a sampled record."""
+    n = int(max(dur, 0.22) * sr)
+    out = sum(_swept(f, n, sr, _low(lambda u: 500 + 5500 * np.exp(-u * 16), 0.8), 1.0, (-0.08, 0.08)) for f in freqs)
+    return (np.tanh(out / len(freqs) ** 0.5) * _env(n, sr, 0.002, 0.16, 0.12, 0.05) * 0.8).astype(np.float32)
+
+
+def growl(sr, freqs, dur):
+    """Talking bass: a driven saw whose two formants open and close, yah-yah."""
+    n = int(max(dur, 0.12) * sr)
+    t = np.arange(n) / sr
+    f = freqs[0]
+    mouth = lambda u: 0.5 - 0.5 * np.cos(2 * np.pi * np.minimum(u / max(dur, 0.12), 1.0) * (2 if dur > 0.3 else 1))  # noqa: E731
+    x = _swept(f, n, sr, _vowel(lambda u: ((300 + 600 * mouth(u), 1.0, 0.45), (900 + 1500 * mouth(u), 1.6, 0.35), (3000 + 0 * u, 0.7, 0.4))), 1.0, (-0.04, 0.04))
+    x = np.tanh(3.5 * (x + 0.5 * np.sin(2 * np.pi * f * t)))
+    return (x * _env(n, sr, 0.004, 0.2, 0.9, 0.03) * 0.5).astype(np.float32)
+
+
+def talk(sr, freqs, dur):
+    """Talk-box lead: a synth note said through a mouth, "wow". No singer's voice in it."""
+    n = int(max(dur, 0.15) * sr)
+    t = np.arange(n) / sr
+    bend = 2 ** (-0.6 * np.exp(-t * 30) / 12) * (1 + 0.005 * np.sin(2 * np.pi * 5.5 * t) * np.clip(t * 5 - 0.6, 0, 1))
+    say = lambda u: np.clip(np.sin(np.pi * np.minimum(u / max(dur, 0.15), 1.0)) * 1.3, 0, 1)  # noqa: E731
+    out = sum(_swept(f, n, sr, _vowel(lambda u: ((350 + 420 * say(u), 1.0, 0.5), (800 + 700 * say(u), 1.3, 0.35), (2600 + 0 * u, 0.6, 0.3), (3600 + 0 * u, 0.3, 0.3))), bend, (-0.05, 0.05)) for f in freqs)
+    return (np.tanh(1.5 * out / len(freqs) ** 0.5) * _env(n, sr, 0.012, 0.3, 0.8, 0.05) * 0.7).astype(np.float32)
+
+
+def whistle(sr, freqs, dur):
+    """Somebody whistling the tune: nearly a pure tone, sliding into the note, with air around it."""
+    n = int(max(dur, 0.15) * sr)
+    t = np.arange(n) / sr
+    f = freqs[0] * 2 ** (-1.5 * np.exp(-t * 35) / 12) * (1 + 0.008 * np.sin(2 * np.pi * 5.8 * t) * np.clip(t * 6 - 0.6, 0, 1))
+    ph = 2 * np.pi * np.cumsum(f) / sr
+    air = _filt(_noise(n, 51), sr, "bandpass", (max(200.0, freqs[0] * 0.85), min(freqs[0] * 1.25, sr * 0.45)))
+    return ((np.sin(ph) + 0.06 * np.sin(2 * ph) + 0.25 * air) * _env(n, sr, 0.025, 0.2, 0.9, 0.05) * 0.5).astype(np.float32)
+
+
+def organbass(sr, freqs, dur):
+    """The house organ bass: hollow and percussive, a knock with a note in it."""
+    n = int(max(dur, 0.12) * sr)
+    t = np.arange(n) / sr
+    f = freqs[0]
+    x = sum(a * np.sin(2 * np.pi * f * m * t) * np.exp(-t * d) for m, a, d in ((1, 1.0, 1), (2, 0.55, 4), (3, 0.4, 8), (4, 0.3, 12), (6, 0.35, 20), (8, 0.2, 30)))
+    return (np.tanh(1.3 * x) * _env(n, sr, 0.002, 0.2, 0.6, 0.03)).astype(np.float32)
+
+
+def zap(sr, freqs, dur):
+    """Laser: a tone falling four octaves in a blink."""
+    n = int(0.28 * sr)
+    t = np.arange(n) / sr
+    x = np.sin(2 * np.pi * np.cumsum(180 + 3800 * np.exp(-t * 22)) / sr)
+    return (np.tanh(1.5 * x) * np.exp(-t * 9) * 0.6).astype(np.float32)
+
+
+# ---------------------------------------------------------------- recorded instruments
+
+def _real(name: str, level: float, about: str, bend=None):
+    """A voice that plays recorded notes. level: its RMS over a short note. bend(t) shapes the pitch of each note."""
+    def voice(sr, freqs, dur, take=0):
+        t = np.arange(int((dur + 0.15) * sr)) / sr
+        out = [play(name, sr, f, dur, 1.0 if bend is None else bend(t), take) for f in freqs]
+        n = max(map(len, out))
+        return sum(np.pad(x, (0, n - len(x))) for x in out).astype(np.float32) * (level / LOUD / len(freqs) ** 0.5)
+    voice.__doc__ = about
+    return voice
+
+
+def _scoop(semitones: float, speed: float, shake: float = 0.0):
+    """Slides up into the note, then a vibrato that comes in late: how people play, and keyboards do not."""
+    return lambda t: 2 ** (-semitones * np.exp(-t * speed) / 12) * (1 + shake * np.sin(2 * np.pi * 5.4 * t) * np.clip(t * 4 - 0.9, 0, 1))
+
+
+piano = _real("piano", 0.276, "Concert grand.")
+rhodes = _real("rhodes", 0.254, "Electric piano.")
+vibes = _real("vibes", 0.26, "Vibraphone.")
+marimba = _real("marimba", 0.21, "Marimba.")
+kalimba = _real("kalimba", 0.24, "Thumb piano.")
+steelpan = _real("steelpan", 0.236, "Steel drum.")
+accordion = _real("accordion", 0.14, "Accordion.")
+harmonica = _real("harmonica", 0.22, "Blues harp.", _scoop(0.7, 20, 0.004))
+fiddle = _real("violin", 0.18, "Country fiddle: digs in from below.", _scoop(0.8, 30, 0.004))
+strings = _real("strings", 0.5, "String section.")
+choir = _real("choir", 0.234, "Choir, singing ah.")
+trumpet = _real("trumpet", 0.2, "Trumpet.", _scoop(0.4, 40))
+brass = _real("brass", 0.2, "Brass section.")
+sax = _real("sax", 0.27, "Tenor sax.", _scoop(0.9, 26, 0.005))
+flute = _real("flute", 0.225, "Flute.")
+banjo = _real("banjo", 0.09, "Banjo.")
+sitar = _real("sitar", 0.2, "Sitar.")
+upright = _real("upright", 0.12, "Double bass, plucked.")
+orchhit = _real("orchhit", 0.3, "The orchestra hit of a thousand rave records.")
+
+
+def strum(sr, freqs, dur, take=0):
+    """Acoustic guitar strum: chord tones spread across two octaves, slightly staggered."""
+    voicing = sorted(list(freqs) + [freqs[0] * 2, freqs[-1] * 2])
+    n = int((max(dur, 0.2) + 0.2) * sr)
     out = np.zeros(n, dtype=np.float32)
-    for i, f in enumerate(freqs):
-        off = int(i * 0.006 * sr)
-        out[off:] += _karplus(f, n - off, sr, 0.996, 0.7, seed=110 + i)
-    out = np.tanh(1.8 * out) * _env(n, sr, 0.001, dur, 0.7, 0.03)
-    return (_filt(out, sr, "lowpass", 5000) / len(freqs) ** 0.5).astype(np.float32)
+    for i, f in enumerate(voicing):
+        off = int(i * 0.011 * sr)
+        x = play("steelguitar", sr, f, max(dur, 0.2), take=take)[: n - off]
+        out[off : off + len(x)] += x
+    return out * (0.09 / LOUD / len(voicing) ** 0.5)
 
 
-def sitar(sr, freqs, dur):
-    n = int(max(dur, 0.4) * sr)
-    x = _karplus(freqs[0], n, sr, 0.997, 0.9, seed=33)
-    buzz = np.tanh(6 * x) * 0.3  # the bridge 'jawari' buzz
+def guitar(sr, freqs, dur, take=0):
+    """Clean electric guitar, just starting to break up."""
+    x = sum(play("cleanguitar", sr, f, max(dur, 0.2), take=take) for f in freqs) / len(freqs) ** 0.5
+    return np.tanh(4 * x).astype(np.float32) * 0.42
+
+
+def slide(sr, freqs, dur, take=0):
+    """Slide guitar: glides up into its note and sings with a slow shake."""
+    t = np.arange(int((max(dur, 0.25) + 0.15) * sr)) / sr
+    x = sum(play("cleanguitar", sr, f, max(dur, 0.25), _scoop(2.0, 18, 0.007)(t), take) for f in freqs) / len(freqs) ** 0.5
+    return np.tanh(7 * x).astype(np.float32) * 0.36
+
+
+def funk(sr, freqs, dur, take=0):
+    """Muted funk guitar: tight, scratchy chords through a half-open wah."""
+    x = sum(play("mutedguitar", sr, f * 2, 0.09, take=take) for f in freqs) / len(freqs) ** 0.5
+    return (np.tanh(3 * _filt(x, sr, "bandpass", (450, 4500))) * 0.5).astype(np.float32)
+
+
+def power(sr, freqs, dur, take=0):
+    """Distorted power chord (root, fifth, octave) for rock."""
+    x = sum(play("distguitar", sr, freqs[0] * k, dur, take=take) for k in (1.0, 1.4983, 2.0))
+    return (_filt(np.tanh(3 * x), sr, "highpass", 80) * 0.5).astype(np.float32)
+
+
+def horn(sr, freqs, dur, take=0):
+    """Festival horns: a real brass section on top of a driven synth blast that scoops up into the note."""
+    n = int(max(dur, 0.12) * sr)
     t = np.arange(n) / sr
-    sympathetic = 0.15 * np.sin(2 * np.pi * freqs[0] * 2 * t) * np.exp(-t * 2)
-    return ((x + buzz + sympathetic) * 0.6).astype(np.float32)
+    bend = _scoop(1.2, 45)(t)
+    synth = sum(_swept(f, n, sr, _low(lambda u: 700 + 5200 * np.minimum(1, u / 0.03) * np.exp(-u * 3.5), 0.3), bend, (-0.11, 0.0, 0.11)) for f in freqs)
+    real = sum(play("brass", sr, f, max(dur, 0.12), bend, take)[:n] for f in freqs)
+    return (np.tanh((0.8 * synth + 7 * real) / len(freqs) ** 0.5) * _env(n, sr, 0.006, 0.3, 0.75, 0.05) * 0.6).astype(np.float32)
+
+
+def _hits(level: float, about: str, *notes: int):
+    """Real percussion. Successive hits in a bar walk through `notes` (high to low), the way hands do."""
+    def voice(sr, freqs, dur):
+        return hit(notes[int(freqs[0]) % len(notes) if freqs else 0], sr, 0.65) * (level / LOUD)
+    voice.__doc__ = about
+    return voice
+
+
+tom = _hits(0.3, "Tom fill, high to low.", 50, 48, 45, 41)
+conga = _hits(0.2, "Congas.", 62, 63, 62, 64)
+bongo = _hits(0.2, "Bongos.", 60, 60, 61, 60, 61)
+timbale = _hits(0.2, "Timbales.", 65, 65, 66, 65, 66)
+cowbell = _hits(0.12, "Cowbell.", 56)
+agogo = _hits(0.12, "Agogo bells.", 67, 68, 67, 67, 68)
+WALKING = {"tom", "conga", "bongo", "timbale", "agogo"}  # drums with more than one pitch: their "note" is the count of the hit
+
+
+SAMPLED = {"piano", "rhodes", "vibes", "marimba", "kalimba", "steelpan", "accordion", "harmonica", "fiddle", "strings", "choir", "trumpet", "brass", "sax",
+           "flute", "banjo", "sitar", "upright", "orchhit", "strum", "guitar", "slide", "funk", "power", "horn"}  # these can be asked for a second take
 
 
 VOICES = {
@@ -665,23 +683,25 @@ VOICES = {
     "supersaw": supersaw, "anthem": anthem, "softlead": softlead, "pad": pad, "strings": strings, "choir": choir, "brass": brass,
     "piano": piano, "warmpiano": warmpiano, "rhodes": rhodes, "organ": organ, "accordion": accordion,
     "lead": lead, "chip": chip, "fiddle": fiddle, "flute": flute, "panflute": panflute,
-    "marimba": marimba, "vibes": vibes, "steelpan": steelpan, "bell": bell,
+    "marimba": marimba, "vibes": vibes, "steelpan": steelpan, "bell": bell, "kalimba": kalimba,
+    "horn": horn, "trumpet": trumpet, "orchhit": orchhit, "hoover": hoover, "acid": acid, "stab": stab, "growl": growl, "talk": talk, "sax": sax, "harmonica": harmonica,
+    "slide": slide, "funk": funk, "whistle": whistle, "organbass": organbass, "tom": tom, "zap": zap, "bongo": bongo, "timbale": timbale, "agogo": agogo,
 }
 DRUMS = {"kick", "clubkick", "ride", "hardkick", "snare", "clap", "snap", "rim", "hat", "openhat", "shaker", "tambourine", "crash",
-         "cowbell", "conga", "clave", "snareroll", "riser", "impact"}
-BASS = {"bass", "sub", "upright", "reese", "reversebass", "wobble", "logdrum", "kick808"}
+         "cowbell", "conga", "clave", "tom", "zap", "bongo", "timbale", "agogo", "snareroll", "riser", "impact"}
+BASS = {"bass", "sub", "upright", "organbass", "reese", "reversebass", "wobble", "logdrum", "kick808"}
 
 # How instruments are grouped in menus
 CATEGORIES = {
     "Drums & percussion": ["kick", "clubkick", "kick808", "hardkick", "snare", "clap", "snap", "rim", "hat", "openhat", "ride", "shaker",
-                           "tambourine", "crash", "cowbell", "conga", "clave"],
-    "Bass": ["bass", "sub", "upright", "reese", "reversebass", "wobble", "logdrum"],
-    "Guitars & strings": ["strum", "guitar", "power", "pluck", "banjo", "sitar", "fiddle", "strings"],
+                           "tambourine", "crash", "cowbell", "conga", "bongo", "timbale", "agogo", "clave", "tom"],
+    "Bass": ["bass", "sub", "upright", "organbass", "reese", "reversebass", "wobble", "logdrum"],
+    "Guitars & strings": ["strum", "guitar", "power", "funk", "slide", "pluck", "banjo", "sitar", "fiddle", "strings"],
     "Keys": ["piano", "warmpiano", "rhodes", "organ", "accordion"],
-    "Synths": ["supersaw", "anthem", "softlead", "pad", "lead", "chip"],
-    "Voices & winds": ["choir", "brass", "flute", "panflute"],
-    "Mallets & bells": ["marimba", "vibes", "steelpan", "bell"],
-    "FX": ["riser", "uplifter", "impact", "snareroll"],
+    "Synths": ["supersaw", "anthem", "softlead", "pad", "lead", "stab", "orchhit", "hoover", "acid", "growl", "talk", "chip"],
+    "Voices & winds": ["choir", "brass", "trumpet", "horn", "sax", "harmonica", "flute", "panflute", "whistle"],
+    "Mallets & bells": ["marimba", "vibes", "kalimba", "steelpan", "bell"],
+    "FX": ["riser", "uplifter", "impact", "snareroll", "zap"],
 }
 
 
@@ -706,7 +726,13 @@ DEFAULT_PARTS = {
     "organ": ("..x...x...x...x.", "C", 4, 1.2), "accordion": ("x.x.x.x.x.x.x.x.", "C", 3, 1.5),
     "choir": ("x...............", "C", 3, 16), "brass": ("x.....x.....x...", "C", 3, 2), "flute": ("x...x...x...x...", "A", 4, 3),
     "marimba": ("x.xx.x.xx.x.x.x.", "A", 3, 1), "vibes": ("x...x...x...x...", "A", 4, 3), "steelpan": ("x..x..x...x..x..", "A", 4, 1),
-    "bell": ("x.......x.......", "A", 5, 4),
+    "bell": ("x.......x.......", "A", 5, 4), "kalimba": ("x..x..x.x..x..x.", "A", 4, 2),
+    "horn": ("X.....X.....X...", "C", 3, 2), "hoover": ("X.....x...x.....", "R", 4, 3), "acid": ("x.xxx.xx.xx.x.xx", "RR8R5R8", 3, 1),
+    "stab": ("..X..X....X..X..", "C", 4, 1), "growl": ("X..x..X...x.x...", "R", 2, 2), "talk": ("x..x..x...x.x...", "A", 4, 2.5),
+    "sax": ("x..x..x...x.x...", "A", 4, 2.5), "trumpet": ("x..x..x...x.x...", "A", 4, 2), "orchhit": ("X.......x..x....", "R", 3, 3), "harmonica": ("x...x.x...x.x...", "A", 4, 3), "slide": ("x.......x.x.....", "A", 4, 5),
+    "funk": ("..x.x..x..x.x..x", "C", 3, 1), "whistle": ("x..x..x...x.x...", "A", 5, 2.5), "organbass": ("..X..X.X..X..X.X", "RR8R", 1, 1.2),
+    "tom": ("............x.xx", "R", 2, 1), "zap": ("X" + "." * 63, "R", 2, 1), "bongo": ("x.xxx.xxx.xxx.xx", "R", 2, 1), "timbale": ("..x..x.xx..x.xx.", "R", 2, 1),
+    "agogo": ("x..x..x...x.x...", "R", 2, 1),
 }
 
 
@@ -731,7 +757,9 @@ def role(sound: str) -> str:
 
 
 @lru_cache(maxsize=4096)
-def _render_voice(sound: str, sr: int, freqs: tuple[float, ...], dur_ms: int) -> np.ndarray:
+def _render_voice(sound: str, sr: int, freqs: tuple[float, ...], dur_ms: int, take: int = 0) -> np.ndarray:
+    if take and sound in SAMPLED:
+        return VOICES[sound](sr, freqs, dur_ms / 1000.0, take)
     return VOICES[sound](sr, freqs, dur_ms / 1000.0)
 
 
@@ -817,7 +845,7 @@ def bar_energy(y: np.ndarray, sr: int, analysis: Analysis) -> np.ndarray:
 
 
 LOWEST_BASS = 41.0  # Hz (low E). Lower roots vanish on most speakers, so they play an octave up
-WIDE = {"supersaw", "anthem", "softlead", "pad", "strings", "choir", "pluck", "lead", "organ", "brass", "rhodes", "piano", "warmpiano",
+WIDE = {"trumpet", "fiddle", "vibes", "marimba", "kalimba", "banjo", "accordion", "horn", "hoover", "stab", "talk", "sax", "harmonica", "slide", "funk", "supersaw", "anthem", "softlead", "pad", "strings", "choir", "pluck", "lead", "organ", "brass", "rhodes", "piano", "warmpiano",
         "strum", "guitar", "power"}  # rhythm guitars are recorded twice, one for each ear
 AIRY = {"hat": 0.7, "openhat": 0.8, "ride": 0.8, "crash": 0.9, "shaker": 0.8, "tambourine": 0.8, "clap": 0.5}  # cymbals fill the room; in one spot they leave the top of a mix mono
 
@@ -845,10 +873,10 @@ def render_note(sound: str, sr: int, freqs: tuple[float, ...], dur: float) -> np
         x = _render_voice(sound, sr, tuple(round(f, 2) for f in freqs), ms)
         return np.stack([x, x]) * 0.7071
     cents = 3 if sound in ("piano", "warmpiano", "rhodes", "pluck", "strum", "guitar") else 6
-    left, right = (_render_voice(sound, sr, tuple(round(f * 2 ** (c / 1200), 2) for f in freqs), ms) for c in (-cents, cents))
+    left, right = (_render_voice(sound, sr, tuple(round(f * 2 ** (c / 1200), 2) for f in freqs), ms, take) for take, c in enumerate((-cents, cents)))
     k = min(len(left), len(right))
     out = np.stack([left[:k], right[:k]]) * 0.7071
-    if sound in ("strum", "guitar", "power"):  # two plucked strings share very little; keep a solid middle
+    if sound in SAMPLED:  # two performances share very little; keep a solid middle
         out = out.mean(axis=0) + 0.6 * (out - out.mean(axis=0))
     return out
 
@@ -885,7 +913,7 @@ def render_layers(layers: list[Layer], analysis: Analysis, sr: int, n_samples: i
                 if start >= n_samples:
                     break
                 if layer.sound in DRUMS:
-                    freqs: tuple[float, ...] = ()
+                    freqs: tuple[float, ...] = (float(hit_no),) if layer.sound in WALKING else ()
                     dur = step_dur * 4
                 else:
                     sym = layer.notes[hit_no % len(layer.notes)]
