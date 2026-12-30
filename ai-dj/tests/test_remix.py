@@ -507,6 +507,9 @@ def test_the_drop_does_not_keep_people_waiting():
     verse = [s for s in form.sections if s.kind == "verse"][1]
     assert form.order[verse.start] in voiced or form.order[verse.start + 3] in voiced
     assert (verse.end - verse.start) % 4 == 0 and form.order[0] >= 12  # the last eight bars of the long intro
+    easy = remix.make_form(secs, 20, 97, 0, 0, True, 16, {}, 96, 97, "tropical", set(range(0, 97)), voiced)
+    assert all(s.end - s.start <= 16 for s in easy.sections if s.kind == "verse")
+    assert easy.order[7] == easy.order[8] - 1 and easy.sung[7]  # the pick-up into her first line
 
 
 def test_verse_is_where_the_singing_is():

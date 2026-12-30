@@ -977,8 +977,6 @@ def make_form(sections: list[Section], first_sung: int, n_bars: int, intro: int,
             if relaxed and i == 0 and not intro:  # opens on the hook, played softly; the pick-up into her first line stays
                 form.add(_loop(hook, hook + 4, 8), 1, sung=False, kind="intro")
                 verse = [b for b in verse if b >= opening]
-                if opening > 0:
-                    form.order[-1], form.sung[-1] = opening - 1, True
             elif i == 0 and not intro:
                 before = [b for b in verse if b < opening]
                 verse = [b for b in verse if b >= opening]
@@ -992,14 +990,16 @@ def make_form(sections: list[Section], first_sung: int, n_bars: int, intro: int,
                 form.add(_loop(verse[0], verse[0] + 4, 4) if len(verse) >= 4 else _loop(lo, lo + 4, 4), 1, sung=False, kind="intro")
             if i and not relaxed and len(verse) > 4:
                 verse = verse[len(verse) % 4 :]
-            if len(verse) > 8 and voiced and not relaxed:  # the stretch with most singing in it, near the chorus if it can be
+            if len(verse) > (16 if relaxed else 8) and voiced:  # the stretch with most singing in it, near the chorus if it can be
                 def worth(p, k):
                     part = verse[p : p + k]
                     return 2.0 * np.mean([b in voiced for b in part]) + 0.6 * any(b in voiced for b in part[:4]) \
                         + 0.2 * (part[0] in (clean or ())) + 0.3 * (p + k == len(verse)) + 0.02 * k
-                spots = [(p, k) for k in (8, 12, 16, 20, 24) if k <= len(verse) for p in range(len(verse) % 4, len(verse) - k + 1, 4)]
+                spots = [(p, k) for k in ((12, 16) if relaxed else (8, 12, 16, 20, 24)) if k <= len(verse) for p in range(len(verse) % 4, len(verse) - k + 1, 4)]
                 p, k = max(spots, key=lambda x: worth(*x))
                 verse = verse[p : p + k]
+            if relaxed and not i and not intro and (first := verse[0] if verse else opening) > 0:
+                form.order[-1], form.sung[-1] = first - 1, True
             if not i or relaxed or len(verse) >= 4:  # a bar or two between intro and lift is only a stumble
                 form.add(verse, 1, kind="verse")
             half = min(PHRASE, (hi - ready) // 2)
