@@ -3,12 +3,14 @@ genre or describe one, tweak tempo/key/instruments, listen."""
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import os
 import tempfile
 import threading
 import uuid
 from importlib import resources
+from urllib.parse import urlsplit
 
 from flask import Flask, abort, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
@@ -34,6 +36,18 @@ def create_app(workdir: str | None = None, desktop: bool = False) -> Flask:
     lock = threading.Lock()
     rendering = threading.Lock()  # one remix at a time: two at once can use up all the memory
     settings.apply()
+
+    @app.before_request
+    def _only_our_own_page():
+        """Other websites open in a browser can reach this server too; they get nothing."""
+        host = urlsplit(f"//{request.host}").hostname or ""
+        try:
+            known = host == "localhost" or bool(ipaddress.ip_address(host))
+        except ValueError:  # some other site's name, pointed at this computer
+            known = False
+        origin = request.headers.get("Origin")
+        if not known or (origin and urlsplit(origin).netloc != request.host):
+            abort(403, "This only answers its own page.")
 
     @app.errorhandler(HTTPException)
     def _explain(e: HTTPException):
@@ -368,7 +382,7 @@ def _whole_song(p: dict) -> bool:
 
 def _genre_json(g: genre_lib.Genre, full: bool = False) -> dict:
     d = {"name": g.name, "label": g.label, "description": g.description, "bpm_range": g.bpm_range,
-         "category": g.category, "tags": g.tags}
+         "category": g.category, "tags": g.tags, "builds": g.builds}
     if full:
         d.update(g.to_dict())
     return d
@@ -442,7 +456,7 @@ def params_to_options(params: dict, genre: genre_lib.Genre | None = None, mashup
     builds = params.get("builds")
     return TransformOptions(
         genre=genre, mode=params.get("mode") or "none",
-        bpm=_num(params, "bpm"), tempo=_num(params, "tempo"), semitones=_num(params, "pitch", 0.0),
+        bpm=_num(params, "bpm"), beat=_num(params, "beat"), tempo=_num(params, "tempo"), semitones=_num(params, "pitch", 0.0),
         varispeed=_num(params, "varispeed", 0.0),
         drums_from=params.get("drums_from") or None, instruments_from=params.get("instruments_from") or None,
         layers=layers, add=[_layer(s) for s in params.get("add", [])], intensity=_num(params, "intensity", 1.0),

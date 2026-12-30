@@ -46,6 +46,7 @@ class Analysis:
     duration: float = 0.0
     meter: int = 4  # beats per bar as heard (3 = waltz time)
     pair: int = 0  # counted at half speed, a new bar starts on the first (0) or second (1) of two old bars
+    rough: bool = False  # the good beat detector could not be fetched; not worth remembering
 
     @property
     def key(self) -> str:
@@ -256,11 +257,12 @@ def analyze(y: np.ndarray, sr: int, progress=None) -> Analysis:
     from . import beats as nn_beats
     from . import models
 
-    detected, downs, meter, pair = np.array([]), np.array([]), 4, 0
+    detected, downs, meter, pair, rough = np.array([]), np.array([]), 4, 0, False
     if models.runtime_available():
         try:
             detected, downs, _, _ = nn_beats.track(mono, asr, progress)
         except Exception as e:  # offline before the model was ever downloaded
+            rough = True
             if progress:
                 progress(f"beat model unavailable ({e}); using the basic beat detector")
     if len(detected) >= 8:
@@ -297,7 +299,7 @@ def analyze(y: np.ndarray, sr: int, progress=None) -> Analysis:
     key_root, mode = _estimate_key(chroma)
     frame_times = librosa.frames_to_time(np.arange(chroma.shape[1]), sr=asr, hop_length=hop)
 
-    a = Analysis(bpm=bpm, beats=beats, downbeat=downbeat, key_root=key_root, mode=mode, duration=duration, meter=meter, pair=pair)
+    a = Analysis(bpm=bpm, beats=beats, downbeat=downbeat, key_root=key_root, mode=mode, duration=duration, meter=meter, pair=pair, rough=rough)
     a.chords = _bar_chords(chroma, frame_times, a.bars(), key_root, mode)
     return a
 

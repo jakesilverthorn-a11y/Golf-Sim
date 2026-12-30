@@ -173,7 +173,7 @@
     <label class="row"><span>Genre intensity</span><input type="range" data-k="intensity" min="0" max="1.5" step="0.05" value="1"><output data-fmt="pct"></output></label>
     <label class="row"><span>Swing</span><input type="range" data-k="swing" data-optional min="0" max="0.4" step="0.01" value="0"><output data-fmt="pct" data-auto="genre"></output></label>
     <label class="row" title="For dance styles: what plays the tune and chords in the drop"><span>Drop sound</span><select data-k="drop_sound"><option value="match">Match this song</option><option value="style">The style's own</option><option value="acoustic guitar">Acoustic guitar</option><option value="electric guitar">Electric guitar</option><option value="slide guitar">Slide guitar</option><option value="banjo">Banjo</option><option value="piano">Piano</option><option value="electric piano">Electric piano</option><option value="organ">Organ</option><option value="strings">Strings</option><option value="brass">Brass</option><option value="flute">Flute</option><option value="bells">Bells</option><option value="synth">Synth</option></select></label>
-    <label class="toggle"><input type="checkbox" data-k="builds"> Build-ups before drops (snare roll, riser, impact)</label>
+    <label class="toggle"><input type="checkbox" data-k="builds" data-optional> Build-ups before drops (snare roll, riser, impact)</label>
     <div class="or">or describe any style and Claude designs it</div>
     <input type="text" id="style" data-k="style" placeholder='e.g. "sea shanty", "K-pop", "spaghetti western", "80s arena rock"'>
   </section>
@@ -338,8 +338,8 @@ function showValue(el) {
   out.textContent = (FMT[out.dataset.fmt] || String)(el.value);
 }
 function readControl(el) {
-  if (el.type === "checkbox") return el.checked;
   if (el.hasAttribute("data-optional") && !el.dataset.touched) return null;
+  if (el.type === "checkbox") return el.checked;
   if (el.type === "range") return +el.value;
   if (el.type === "number") return el.value === "" ? null : +el.value;
   return el.value;
@@ -351,7 +351,7 @@ function setPath(obj, path, v) {
 }
 function getPath(obj, path) { return path.split(".").reduce((o, k) => (o == null ? undefined : o[k]), obj); }
 function writeControl(el, v) {
-  if (el.type === "checkbox") el.checked = !!v;
+  if (el.type === "checkbox") { el.checked = !!v; if (el.hasAttribute("data-optional")) v == null ? delete el.dataset.touched : (el.dataset.touched = "1"); }
   else if (v === null || v === undefined || v === "") {
     delete el.dataset.touched;
     if (el.type === "range") el.value = el.defaultValue; else if (el.tagName === "SELECT") el.selectedIndex = 0; else el.value = "";
@@ -359,7 +359,7 @@ function writeControl(el, v) {
   showValue(el);
 }
 for (const el of controls()) {
-  el.addEventListener("input", () => { el.dataset.touched = "1"; showValue(el); if (el.dataset.k === "bpm") writeControl(document.querySelector('[data-k="tempo"]'), null); });
+  el.addEventListener("input", () => { el.dataset.touched = "1"; showValue(el); const other = { bpm: "tempo", tempo: "bpm" }[el.dataset.k]; if (other) writeControl(document.querySelector(`[data-k="${other}"]`), null); });
   if (el.type === "range") el.addEventListener("dblclick", () => { delete el.dataset.touched; el.value = el.defaultValue; showValue(el); });
   showValue(el);
 }
@@ -423,7 +423,8 @@ function mark(container, name) { document.querySelectorAll(`#${container} .chip`
 async function selectGenre(name, reload = true) {
   state.genre = name; mark("genres", name);
   if (name) $("style").value = "";
-  const g = state.opts.genres.find((x) => x.name === name);
+  const g = state.opts.genres.find((x) => x.name === name), builds = document.querySelector('[data-k="builds"]');
+  if (!builds.dataset.touched) builds.checked = !!(g && g.builds);  // the style's own habit until the user says otherwise
   $("genreDesc").textContent = g ? `${g.description} (${g.bpm_range[0]}-${g.bpm_range[1]} BPM)` : "";
   if (reload) await loadParts();
   updateGo();
@@ -509,13 +510,17 @@ function collectParams() {
   p.add = state.parts.filter((x) => x.src === "added" && !x.mute).map(strip);
   if (state.partsEdited && !p.style) p.layers = state.parts.filter((x) => x.src === "genre").map(strip);
   if (state.mashup) p.mashup_id = state.mashup;
+  if (p.style && state.design && state.design.style === p.style) p.design = state.design;  // the one they heard, not a new one
+  p.v = 2;
   return p;
 }
 async function applyParams(p, withParts = true) {
+  if (!p.v && p.builds === false) p = { ...p, builds: null };  // older versions wrote "no" for "not touched"
+  state.design = p.design || null;
   for (const el of controls()) {
     const v = getPath(p, el.dataset.k);
     if (el.id === "chorus" && v === undefined) continue;  // about the song, not the style: presets leave it alone
-    writeControl(el, v === undefined ? (el.type === "checkbox" ? false : null) : v);
+    writeControl(el, v === undefined ? (el.type === "checkbox" && !el.hasAttribute("data-optional") ? false : null) : v);
   }
   if (!p.eq) ["eq.0", "eq.1", "eq.2"].forEach((k) => writeControl(document.querySelector(`[data-k="${k}"]`), 0));
   selectMode(p.mode || "none"); selectVoice((p.voice && p.voice.preset) || "natural");
@@ -585,7 +590,7 @@ $("planBtn").addEventListener("click", async () => {
 $("planText").addEventListener("keydown", (e) => { if (e.key === "Enter" && !planning) $("planBtn").click(); });
 
 // ------------------------------------------------------------ loading songs
-const setting = (el) => (el.type === "checkbox" ? el.checked : readControl(el));
+const setting = readControl;
 const tucked = () => [...controls()].filter((el) => $("more").contains(el));
 function changedSettings() {  // anything set out of sight must still be seen before pressing Transform
   const out = [];
@@ -602,7 +607,7 @@ function updateGo() {
   const go = $("go"), odd = changedSettings();
   $("moreNote").textContent = odd.length ? ` Changed: ${odd.slice(0, 6).join(", ")}${odd.length > 6 ? ` and ${odd.length - 6} more` : ""}` : "";
   if (!state.song) { go.disabled = true; go.textContent = "Load a song to start"; return; }
-  go.disabled = false;
+  go.disabled = !!state.busy;
   go.textContent = `Transform → ${describe(collectParams())}`;
 }
 function describe(p) {
@@ -664,18 +669,27 @@ $("mashBtn").addEventListener("click", async () => {
   const path = await (await desktopApi()).choose_song();
   if (path) setMashup(fetch("/api/open_path", json({ path, second: true })), path.split(/[\\/]/).pop());
 });
-$("mashFile").addEventListener("change", () => {
-  const f = $("mashFile").files[0]; if (!f) return;
+const mashUpload = (f) => {
   const fd = new FormData(); fd.append("file", f); fd.append("second", "1"); setMashup(fetch("/api/upload", { method: "POST", body: fd }), f.name);
+};
+$("mashFile").addEventListener("change", () => { if ($("mashFile").files[0]) mashUpload($("mashFile").files[0]); });
+// a file dropped beside the box would otherwise replace the whole app
+document.addEventListener("dragover", (e) => e.preventDefault());
+document.addEventListener("drop", (e) => {
+  if (e.defaultPrevented) return;
+  e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files[0]; if (!f) return;
+  const box = $("mashBtn").parentElement; box.contains(e.target) || box.previousElementSibling === e.target ? mashUpload(f) : upload(f);
 });
 async function setMashup(request, name) {
+  const mine = state.mashAsk = (state.mashAsk || 0) + 1; state.mashup = null; state.mashupName = ""; $("mashClear").hidden = true;
   $("mashName").textContent = `analysing ${name}…`;
-  const r = await request;
-  if (!r.ok) { $("mashName").textContent = "could not read that file"; return; }
-  const d = await r.json(); state.mashup = d.id; state.mashupName = name;
+  const r = await request, d = await r.json().catch(() => ({}));
+  if (mine !== state.mashAsk) return;  // another one was picked meanwhile
+  if (!r.ok) { $("mashName").textContent = d.error || "Could not read that file."; updateGo(); return; }
+  state.mashup = d.id; state.mashupName = name;
   $("mashName").textContent = `${name} (${d.analysis.bpm} BPM, ${d.analysis.key})`; $("mashClear").hidden = false;
 }
-$("mashClear").addEventListener("click", () => { state.mashup = null; $("mashName").textContent = "none"; $("mashClear").hidden = true; });
+$("mashClear").addEventListener("click", () => { state.mashAsk = (state.mashAsk || 0) + 1; state.mashup = null; $("mashName").textContent = "none"; $("mashClear").hidden = true; });
 
 // ------------------------------------------------------------ run
 document.addEventListener("input", updateGo);
@@ -685,8 +699,9 @@ $("go").addEventListener("click", () => {
   start(body, describe(body));
 });
 async function start(body, label) {
-  if (state.job) return;
-  const { id, mashup_id, mashup_name, design, chorus, ...last } = body;
+  if (state.busy) return;
+  state.busy = true;
+  const { id, mashup_id, mashup_name, beat, chorus, ...last } = body;
   fetch("/api/presets", json({ last }));
   $("problem").textContent = ""; $("go").disabled = true; busy(true); $("work").hidden = false; $("logBox").hidden = false;
   $("work").querySelector("i").style.width = "0"; $("workText").textContent = "Starting…"; $("cancel").disabled = false;
@@ -697,7 +712,7 @@ async function start(body, label) {
     state.job = (await r.json()).job;
     await poll(state.job);
   } catch (e) { $("problem").textContent = e.message || String(e); }
-  state.job = null; $("work").hidden = true; busy(false); updateGo();
+  state.job = null; state.busy = false; $("work").hidden = true; busy(false); updateGo();
 }
 const busy = (on) => document.querySelectorAll(".tweaks .btn[data-tweak]").forEach((b) => { b.disabled = on || b.dataset.off === "1"; });
 $("moreBtn").addEventListener("click", () => {
@@ -718,7 +733,7 @@ async function poll(job) {
     if (j.status === "cancelled") return;
     if (j.status === "done") {
       const all = await (await fetch("/api/remixes")).json(), made = all.find((r) => r.id === j.remix);
-      if (made) { addResult(made, true); $("results").scrollIntoView({ behavior: "smooth", block: "start" }); }
+      if (made) { if (made.params.design) state.design = made.params.design; addResult(made, true); $("results").scrollIntoView({ behavior: "smooth", block: "start" }); }
       return;
     }
     const now = j.log.at(-1) || "";
@@ -754,8 +769,8 @@ const TWEAKS = [
   ["Less bass", (p) => { p.eq = p.eq || [0, 0, 0]; nudge(p, "eq.0", -2, -12, 12); }],
   ["Voice louder", (p, s) => { p.voice = p.voice || {}; nudge(p, "stems.vocals", 0.25, 0, 1.5, s.vocals ?? 1); }],
   ["Voice softer", (p, s) => { p.voice = p.voice || {}; nudge(p, "stems.vocals", -0.2, 0, 1.5, s.vocals ?? 1); }],
-  ["Faster", (p, s) => { delete p.tempo; p.bpm = Math.round(SPEEDED(s) * 1.03); }],
-  ["Slower", (p, s) => { delete p.tempo; p.bpm = Math.round(SPEEDED(s) * 0.97); }],
+  ["Faster", (p, s) => { delete p.tempo; p.bpm = Math.round(SPEEDED(s) * 1.03); if (s.beat) p.beat = s.beat; }],
+  ["Slower", (p, s) => { delete p.tempo; p.bpm = Math.round(SPEEDED(s) * 0.97); if (s.beat) p.beat = s.beat; }],
   ["Higher key", (p) => nudge(p, "pitch", 1, -12, 12)],
   ["Lower key", (p) => nudge(p, "pitch", -1, -12, 12)],
 ];
@@ -777,8 +792,11 @@ function addResult(r, fresh) {
     el.remove(); $("resultsBox").hidden = !$("results").children.length;
   });
   if (state.desktop) add(actions, "Save…", async () => {
-    const api = await desktopApi(), path = await api.save_result(r.file, fileName); if (!path) return;
-    const saved = el.querySelector(".saved"); saved.hidden = false; saved.textContent = `Saved to ${path} `;
+    const api = await desktopApi(), saved = el.querySelector(".saved"); let path;
+    try { path = await api.save_result(r.file, fileName); }
+    catch (e) { saved.hidden = false; saved.textContent = "It could not be saved there. The disk may be full or gone, or a file with that name is open in another program."; return; }
+    if (!path) return;
+    saved.hidden = false; saved.textContent = `Saved to ${path} `;
     add(saved, "Show in folder", () => api.reveal(path));
   }, "btn primary");
   else { const a = document.createElement("a"); a.className = "btn primary"; a.textContent = "Download"; a.href = r.url; a.download = fileName; actions.append(a); }
@@ -806,7 +824,7 @@ function addResult(r, fresh) {
       const p = JSON.parse(JSON.stringify(r.params)); p.chorus = p.chorus || ""; change(p, s); applyParams(p);
       start({ ...p, id: state.song, ...(second ? { mashup_id: state.mashup } : {}) }, `${r.label.replace(/,? (more|less) .*| \(.*\)$/i, "")}, ${name.toLowerCase()}`);
     });
-    b.dataset.tweak = "1"; b.disabled = !!state.job;
+    b.dataset.tweak = "1"; b.disabled = !!state.busy;
   }
   $("results").prepend(el); $("resultsBox").hidden = false; requestAnimationFrame(draw);
   if (fresh) audio.play().catch(() => {});

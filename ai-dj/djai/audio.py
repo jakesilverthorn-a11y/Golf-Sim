@@ -53,7 +53,7 @@ def load(path: str, sr: int = SR) -> np.ndarray:
     # Formats libsndfile can't read (m4a, aac, opus...): decode with ffmpeg.
     with tempfile.TemporaryDirectory() as tmp:
         wav = os.path.join(tmp, "decoded.wav")
-        run_ffmpeg(["-y", "-loglevel", "error", "-i", path, "-ac", "2", "-ar", str(sr), wav])
+        run_ffmpeg(["-y", "-loglevel", "error", "-i", path, "-ac", "2", "-ar", str(sr), "-c:a", "pcm_f32le", wav])
         y, _ = sf.read(wav, dtype="float32", always_2d=True)
     return as_stereo(y.T)
 
@@ -65,8 +65,21 @@ def as_stereo(y: np.ndarray) -> np.ndarray:
     if y.shape[0] == 1:
         return np.concatenate([y, y])
     if y.shape[0] > 2:
-        return y[:2]
+        return _fold(y)
     return y
+
+
+def _fold(y: np.ndarray) -> np.ndarray:
+    """Surround sound to stereo. The singer is usually in the centre speaker, so that one goes to both sides."""
+    left, right = y[0].copy(), y[1].copy()
+    rest = {3: "C", 4: "LR", 5: "CLR", 6: "C-LR", 7: "C-MLR", 8: "C-LRLR"}.get(y.shape[0], "")  # the order in WAV and FLAC files
+    for x, where in zip(y[2:], rest):
+        if where in "CML":
+            left += 0.707 * x
+        if where in "CMR":
+            right += 0.707 * x
+    out = np.stack([left, right])
+    return out / max(1.0, float(np.abs(out).max()))
 
 
 def to_mono(y: np.ndarray) -> np.ndarray:

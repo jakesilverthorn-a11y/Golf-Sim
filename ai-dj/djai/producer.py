@@ -135,6 +135,9 @@ def plan_to_params(plan: RemixPlan) -> dict:
         "intro_bars": int(_clip(plan.intro_bars, 0, 32)),
         "outro_bars": int(_clip(plan.outro_bars, 0, 32)),
     }
+    level = p["voice"].pop("level")
+    if level != 1:  # the page has one slider for the singer
+        p["stems"]["vocals"] = _clip(level * p["stems"].get("vocals", 1.0), 0, 1.5)
     if p["drums_from"] == p["genre"]:
         p["drums_from"] = ""
     if p["instruments_from"] == p["genre"]:

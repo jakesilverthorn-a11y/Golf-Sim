@@ -22,13 +22,14 @@ from typing import Callable
 import numpy as np
 
 from . import effects as fx
-from . import palette, remix
+from . import palette, remix, warp
 from .analysis import Analysis, analyze, refine_with_stems, retime
 from .audio import SR, fit_length
 from .genres import Genre, fuse
 from .genres import get as get_genre
 from .instruments import Layer, render_layers, step_grid
-from .voice import VoiceOptions
+from .progress import Mistake
+from .voice import VoiceOptions, follows_notes
 
 MAX_RATE_CHANGE = 1.35  # beyond this, automatic genre tempo changes start to sound processed
 
@@ -145,6 +146,7 @@ class TransformOptions:
     mode: str = "none"  # remix type, see MODES
     title: str = ""  # the song's name or file name; helps to find the chorus
     bpm: float | None = None  # exact target tempo
+    beat: float | None = None  # with bpm: count the song at double (2) or half (0.5) time; None = decide
     tempo: float | None = None  # tempo multiplier, e.g. 1.1 = 10% faster (pitch stays)
     semitones: float = 0.0  # key change (tempo stays)
     varispeed: float = 0.0  # speed AND pitch together, in semitones (like a turntable)
@@ -202,6 +204,7 @@ class TransformResult:
     notes: list[str]
     sections: list[dict] = field(default_factory=list)  # {"name", "start", "end"} in seconds
     choruses: list[float] = field(default_factory=list)  # where the drops' choruses start in the original song
+    beat: float = 1.0  # 2: counted at double time, 0.5: at half time
     vocals: float = 1.0  # how loud the singer was kept, before the voice's own level; 0 = left out
 
     def _peaks(self, count: int = 600) -> list[float]:
@@ -218,6 +221,7 @@ class TransformResult:
             "sections": self.sections,
             "choruses": [round(t, 1) for t in self.choruses],
             "vocals": round(self.vocals, 3),
+            "beat": self.beat,
             "peaks": self._peaks(),
         }
 
@@ -229,7 +233,10 @@ def analyse_once(y: np.ndarray, sr: int, say=lambda m: None) -> Analysis:
     """analyze(), remembered for the last few songs: loading a song and remixing it ask the same thing."""
     key = f"{sr}-{hashlib.sha1(np.ascontiguousarray(y).tobytes()).hexdigest()}"
     if key not in _ANALYSED:
-        _ANALYSED[key] = analyze(y, sr, say)
+        found = analyze(y, sr, say)
+        if found.rough:  # try the good beat detector again next time
+            return found
+        _ANALYSED[key] = found
         while len(_ANALYSED) > 4:
             _ANALYSED.popitem(last=False)
     return copy.deepcopy(_ANALYSED[key])
@@ -321,7 +328,14 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
             mode = MODES[legacy]
     effects = list(mode.effects) + effects
 
+    if opts.ai_backend:
+        _ready_for_ai(opts, g)
+
     if opts.start or opts.end:
+        length = y.shape[1] / sr
+        if min(opts.end or length, length) - opts.start < 3:
+            raise Mistake(f"Nothing to remix there: the song is {int(length // 60)}:{int(length % 60):02d} long, and the part to use "
+                          "must be at least three seconds. Check \"Start at\" and \"End at\".")
         y = y[:, int(opts.start * sr) : int(opts.end * sr) if opts.end else None]
 
     say("analysing tempo, key and chords")
@@ -332,6 +346,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
     intro, outro = opts.intro_bars or mode.intro_bars, opts.outro_bars or mode.outro_bars
     rebuild = bool((g and intensity > 0) or parts or intro or outro) and len(original.bars()) >= 4
     stems, off, colours = None, 0.0, None
+    on_notes = bool(opts.voice and opts.voice.active and follows_notes(opts.voice))
     if rebuild:
         from . import stems as splitter
 
@@ -345,7 +360,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
                 room = stems["vocals"] - dry
                 stems["vocals"] = dry + room * (1 - min(1.0, opts.closeness * 1.2)) ** 1.5
                 notes.append("took the room echo off the singer")
-        off = palette.tuning(stems["other"] + stems["bass"], sr) if g and intensity > 0 else 0.0
+        off = palette.tuning(stems["other"] + stems["bass"], sr) if (g and intensity > 0) or parts or on_notes else 0.0
         off = off if abs(off) >= 5 else 0.0
         if off:
             notes.append(f"the recording is tuned {abs(off):.0f} cents {'sharp' if off > 0 else 'flat'}; moved it to match the new instruments")
@@ -373,7 +388,12 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
     if opts.bpm:
         rate = opts.bpm / current.bpm
         # if they asked for something near double/half, they probably mean the other pulse
-        for m in (2.0, 0.5):
+        if opts.beat:  # the same remix a little faster: count it the way it was counted before
+            beat_mult = opts.beat
+        elif g and intensity > 0:
+            beat_mult = choose_rate(current.bpm, opts.bpm, opts.bpm)[1]
+        rate /= beat_mult
+        for m in (2.0, 0.5) if not opts.beat and not (g and intensity > 0) else ():
             if abs(math.log(opts.bpm / (current.bpm * m))) < abs(math.log(rate)) - 0.2:
                 rate, beat_mult = opts.bpm / (current.bpm * m), m
     elif opts.tempo:
@@ -442,6 +462,10 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
             from .stems import separate
 
             stems = separate(y, sr, method=opts.separation, progress=say)
+            off = palette.tuning(stems["other"] + stems["bass"], sr) if on_notes else 0.0
+            if abs(off) >= 5:
+                semitones -= off / 100
+                notes.append(f"the recording is tuned {abs(off):.0f} cents {'sharp' if off > 0 else 'flat'}; moved it to match the voice")
             vocals = stems["vocals"] * gains["vocals"]
             music = sum(stems[k] * gains[k] for k in ("drums", "bass", "other"))
         if abs(rate - 1) > 1e-3 or abs(semitones) > 1e-3:
@@ -530,7 +554,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
     if opts.reverse or mode.reverse:
         sections = [{**s, "start": round(max(0.0, length - s["end"]), 2), "end": round(length - s["start"], 2)} for s in reversed(sections)]
     return TransformResult(audio=out, sr=sr, original=original, final=final, rate=rate, notes=notes, sections=sections, choruses=used,
-                           vocals=float(kept_vocals))
+                           vocals=float(kept_vocals), beat=beat_mult)
 
 
 NAMES = {"intro": "Break", "verse": "Verse", "lift": "Lift", "build": "Build", "drop": "Drop", "end": "Ending", "ring": "Ending", "dj": "DJ mix"}
@@ -547,6 +571,19 @@ def _map(plan: list, final: Analysis, length: float) -> list[dict]:
         elif b > a:
             out.append({"name": name, "start": round(max(0.0, a), 2), "end": round(b, 2)})
     return out
+
+
+def _ready_for_ai(opts: TransformOptions, g: Genre | None) -> None:
+    """Say what is missing before the long work, not after it."""
+    import importlib.util
+    import os
+
+    if not (opts.ai_prompt or (g and g.ai_prompt)):
+        raise Mistake("The generative AI needs a style to play in. Pick one first, or switch it off (Generative AI).")
+    if opts.ai_backend == "replicate" and not os.environ.get("REPLICATE_API_TOKEN"):
+        raise Mistake("The generative AI needs a Replicate token. Add one in Settings, or switch it off (Generative AI).")
+    if opts.ai_backend == "local" and not all(importlib.util.find_spec(m) for m in ("torch", "transformers")):
+        raise Mistake("The local AI model is not part of this app. Choose Replicate cloud, or switch it off (Generative AI).")
 
 
 def _mashup(other: np.ndarray, sr: int, final: Analysis, opts: TransformOptions, mix: np.ndarray,
@@ -566,11 +603,22 @@ def _mashup(other: np.ndarray, sr: int, final: Analysis, opts: TransformOptions,
         other = {"vocals": s["vocals"], "drums": s["drums"],
                  "instrumental": s["drums"] + s["bass"] + s["other"]}.get(part, other)
     say(f"mash-up: {b.bpm:.0f} -> {final.bpm:.0f} BPM, {shift:+d} semitones")
-    other = fx.stretch_and_shift(other, sr, rate, shift, formant=0 if part == "vocals" and shift else None)
-    b2 = retime(b, rate, shift, mult)
-    # line up first downbeats
-    a_bars, b_bars = final.bars(), b2.bars()
-    offset = int(((a_bars[0][0] if a_bars else 0) - (b_bars[0][0] if b_bars else 0)) * sr)
+    # beat by beat, from the first downbeats: a band that speeds up a little must not slide away
+    theirs, bars, b_bars = retime(b, 1.0, 0, mult).beats, final.bars(), retime(b, 1.0, 0, mult).bars()
+    i = int(np.argmin(abs(theirs - b_bars[0][0]))) if b_bars else 0
+    j = int(np.argmin(abs(final.beats - bars[0][0]))) if bars else 0
+    lead = min(i, j)
+    src, dst = theirs[i - lead :], final.beats[j - lead :]
+    n = min(len(src), len(dst))
+    src, dst = src[:n], dst[:n]
+    inside = (src >= 0) & (src < other.shape[1] / sr - 0.05)
+    voice = part == "vocals"
+    if inside.sum() >= 8:
+        src, dst = warp.time_map(src[inside], dst[inside], other.shape[1] / sr)
+        other, offset = warp.warp(other, sr, src, dst, shift, keep_formants=voice, voice=voice), int(dst[0] * sr)
+    else:
+        other = fx.stretch_and_shift(other, sr, rate, shift, formant=0 if voice and shift else None)
+        offset = int(((bars[0][0] if bars else 0) - (b_bars[0][0] / rate if b_bars else 0)) * sr)
     out = np.zeros_like(mix)
     if offset >= 0:
         k = min(out.shape[1] - offset, other.shape[1])

@@ -63,5 +63,10 @@ djai transform song.mp3 -g avicii -o out.mp3
   fields and 16 "or null" fields on this model; `Form` makes every field required.
 - Memory matters: people run this on 16 GB. A full remix peaks near 5 GB. Keep the ONNX memory
   arena off (`models.session`) and render one remix at a time (`web.py`).
+- Page controls that follow the style (`data-optional`) send nothing until touched. An unticked box once switched the build-ups
+  off for every style that has them. Settings saved by the page carry `v: 2`.
+- "Faster" sends the remix's `beat` with the new BPM, or the count can flip and the singer runs at double speed.
+- Things a remix cannot do without (AI token, enough song) are checked before the long work and raised as `progress.Mistake`.
+- In `desktop.Api` anything the page must not reach starts with an underscore.
 - Windows: window icons must be `.ico`; the app has no console, so problems go to
   `%APPDATA%\AI DJ\ai-dj.log`.

@@ -28,13 +28,13 @@ class Api:
     """Functions the page can call as `window.pywebview.api.<name>(...)`."""
 
     def __init__(self, workdir: str):
-        self.workdir = workdir
-        self.window = None
+        self._workdir = workdir  # underscores: pywebview shows the page everything else, window and all
+        self._window = None
 
     def _dialog(self, kind, **kw):
         import webview
 
-        return self.window.create_file_dialog(getattr(webview.FileDialog, kind), **kw)
+        return self._window.create_file_dialog(getattr(webview.FileDialog, kind), **kw)
 
     def choose_song(self) -> str | None:
         paths = self._dialog("OPEN", allow_multiple=False, file_types=(AUDIO_TYPES, "All files (*.*)"))
@@ -44,12 +44,16 @@ class Api:
         """Ask where to save a finished mix and copy it there. Returns the saved path."""
         from . import library
 
-        places = (library.folder(), self.workdir)
+        places = (library.folder(), self._workdir)
         src = next((p for d in places if os.path.isfile(p := os.path.join(d, os.path.basename(file_name)))), "")
         if not os.path.isfile(src):
             return None
         out_dir = settings.status()["output_dir"]
-        os.makedirs(out_dir, exist_ok=True)
+        try:
+            os.makedirs(out_dir, exist_ok=True)
+        except OSError:  # a USB stick that is no longer there
+            out_dir = str(settings.default_output_dir())
+            os.makedirs(out_dir, exist_ok=True)
         safe = "".join(c for c in suggested if c not in '<>:"/\\|?*').strip() or "mix.mp3"
         ext = os.path.splitext(safe)[1].lower()
         if ext not in (".mp3", ".wav", ".flac"):
@@ -164,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
     threading.Thread(target=_serve, args=(app, port), daemon=True).start()
 
     api = Api(workdir)
-    api.window = webview.create_window(
+    api._window = webview.create_window(
         "AI DJ", f"http://127.0.0.1:{port}/", js_api=api,
         width=1180, height=860, min_size=(760, 560), background_color="#0f1115",
     )

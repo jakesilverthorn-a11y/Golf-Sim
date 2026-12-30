@@ -294,6 +294,13 @@ def colour(y: np.ndarray, sr: int, kind: str) -> np.ndarray:
 
 # ---------------------------------------------------------------- the whole chain
 
+def follows_notes(opts: VoiceOptions) -> bool:
+    """Whether this voice lands on the notes of the scale, so that the song must be tuned to them."""
+    p = PRESETS.get(opts.preset, {})
+    harmony = opts.harmony if opts.harmony != "none" else p.get("harmony", "none")
+    return bool(opts.autotune or p.get("autotune") or harmony in ("third", "fifth", "thirds_fifths", "choir") or p.get("effect") in ("robot", "vocoder"))
+
+
 def process(vocals: np.ndarray, sr: int, a: Analysis, opts: VoiceOptions, carrier: np.ndarray | None = None,
             progress=None) -> np.ndarray:
     """Apply a VoiceOptions to the vocal stem. `a` is the analysis of the (re-timed) song."""
