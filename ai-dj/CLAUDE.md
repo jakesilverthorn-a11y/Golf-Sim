@@ -29,6 +29,13 @@ djai transform song.mp3 -g avicii -o out.mp3
   voice four bars at a time, a synth bass (`floor`) only makes up what is missing, and all of it leaves in the last two bars.
 - `RIFFS`: a drop's stab plays a whole bar with two or more hits between the beats; the song picks among its style's four (`pick_rhythm(number=)`). In festival styles the
   bass moves with it (`Party.joined`): with an off-beat bass of its own, that off-beat was all one could make out. Nobody singing: louder, brighter (`FLOOR_ALONE`, `BITE`), with a top line (`MOTIFS`).
+- Tuning of a drop: measure it (chroma of the voice against everything else over 180 Hz, semitone clashes, beside the same bars of the original). The user heard
+  Clarity's chant as "not in tune with the drop at all": 0.40 against 0.16 on the record. Two causes. We put chords of our own under a chant written for others: in an
+  "own drop" the song's chords and bass now play (`chanted`), louder, under our beat. And distorting the bass (`growl`) makes a major third, wrong under every minor
+  chord and 10 dB over the riff: `partybass` and `snarl` have octaves and fifths only.
+- `own_loop` only repairs the odd misheard chord (80% of bars must agree): at 60% it put the second half of We Got History's chorus under its first half.
+- Country drops are led by saws with the song's own guitars behind (`Party.band`): a made-up slide guitar was heard as "electric piano or something".
+- A pick-up of half a bar belongs before the drop (`find_choruses`, `late`): We Got History's drop came a bar early.
 - Lyrics are read without the speech filter (`words.listen`); `really_sung` drops words made up in silence. The cache is `.words2.json`.
 - A dance style is a `remix.Drop` (chord sound, its rhythms, who plays the tune and when, note length, balance)
   plus a `remix.Flow` (bars of riff, drop lengths, build, whether the beat runs under the verse) plus a tempo of

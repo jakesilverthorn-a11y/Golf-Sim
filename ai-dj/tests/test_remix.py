@@ -909,6 +909,51 @@ def test_a_country_song_runs_straight_into_its_chorus():
     assert last[1][:16] == list(range(56, 72))
 
 
+def test_the_verse_after_a_straight_drop_carries_on_with_the_next_line():
+    form = remix.Form([], [], [])
+    flow = remix.FLOWS["edm"]
+    remix._dance_round(form, 1, 33, 62, 78, 62, 1, False, flow, "straight in", [], {33, 37}, set(range(33, 78)), True)
+    assert form.order[:8] == list(range(33, 41))  # 29 bars to the chorus: the odd one is not taken off the front, in the middle of a line
+
+
+def test_a_chant_keeps_the_chords_it_was_written_over():
+    secs = [remix.Section(0, 8, 1, kind="verse"), remix.Section(8, 16, 2, kind="build"), remix.Section(16, 40, 3, kind="drop")]
+    g = genres.get("edm")
+    chant = frozenset(range(16, 32))
+    parts = remix._club_parts(g.layers, secs, [], g.form, remix.Palette(), "edm", 0, frozenset(), chant)
+    tuned = [l for l in parts if remix.role(l.sound) in ("music", "bass") and l.sound not in ("riser", "uplifter", "impact")]
+    assert not any(b in chant for l in tuned for b in l.bars or range(40))  # nothing of ours to clash with it
+    assert any(32 <= b < 40 for l in tuned for b in l.bars or ())  # and the synths are back when the words are
+    assert any(b in chant for l in parts if remix.role(l.sound) == "drums" for b in l.bars or ())  # the beat never left
+
+
+def test_the_drops_bass_has_no_third_among_its_overtones():
+    """The fifth overtone is a major third: under a minor chord it is a wrong note, and it was the loudest thing there."""
+    from djai.instruments import render_note
+    f = 43.65
+    for sound in ("partybass", "snarl"):
+        x = render_note(sound, SR, (f,), 0.5).mean(axis=0)
+        spec = np.abs(np.fft.rfft(x * np.hanning(len(x))))
+        at = lambda m: spec[int(round(f * m * len(x) / SR)) + np.arange(-2, 3)].max()  # noqa: E731, B023
+        assert max(at(5), at(10)) < 0.05 * at(4)
+    parts = remix.party([], [remix.Section(0, 16, 3, kind="drop")], remix.PARTY["edm"])
+    assert {l.sound for l in parts if l.name.startswith("drop bass")} == {"partybass"}
+
+
+def test_a_chorus_with_two_halves_keeps_both():
+    c = {"G": Chord(7, "maj"), "C": Chord(0, "maj"), "F": Chord(5, "maj"), "Em": Chord(4, "min")}
+    two = [c[x] for x in "G C G F G C G F Em F F C Em F F C Em F F C".split()]
+    assert remix.own_loop(two) == two
+    misheard = [c[x] for x in "G C G F G C Em F G C G F G C G F".split()]
+    assert remix.own_loop(misheard) == [c[x] for x in "G C G F".split()] * 4  # one bar heard wrongly is still put right
+
+
+def test_a_country_drop_is_led_by_synths_with_the_songs_own_guitars_behind():
+    party = remix.PARTY["country_edm"]
+    assert {x[0] for x in party.stabs} <= {"supersaw", "anthem"}  # a made-up slide guitar was heard as an electric piano
+    assert party.band > remix.PARTY["edm"].band
+
+
 def test_the_song_and_the_style_choose_the_plan():
     f = remix.FLOWS
     assert remix.choose_plan(f["edm"], [(36, 52)], "slide guitar") == "own drop"

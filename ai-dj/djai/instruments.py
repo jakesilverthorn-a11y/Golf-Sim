@@ -597,6 +597,26 @@ def organbass(sr, freqs, dur):
     return (np.tanh(1.3 * x) * _env(n, sr, 0.002, 0.2, 0.6, 0.03)).astype(np.float32)
 
 
+def _overtones(f, n, sr, table):
+    t = np.arange(n) / sr
+    return sum(a * np.sin(2 * np.pi * f * m * t + 0.7 * m) * np.exp(-t * d) for m, a, d in table if f * m < 0.45 * sr)
+
+
+def partybass(sr, freqs, dur):
+    """A festival bass that is in tune with any chord. Its overtones are octaves and fifths only: the fifth overtone of a
+    saw is a major third, and a loud one under a minor chord sits a semitone from the chord and from who sings it."""
+    n = int(dur * sr)
+    x = _overtones(freqs[0], n, sr, ((1, 1.0, 0.5), (2, 0.5, 2), (3, 0.16, 5), (4, 0.16, 5)))
+    return (1.21 * x * _env(n, sr, 0.004, 0.25, 0.75, 0.03)).astype(np.float32)
+
+
+def snarl(sr, freqs, dur):
+    """What a phone plays of that bass: its overtones from 200 to 2000 Hz, none of them a third."""
+    n = int(dur * sr)
+    x = _overtones(freqs[0], n, sr, ((4, 1.0, 2), (6, 0.6, 3), (8, 0.7, 4), (12, 0.4, 6), (16, 0.45, 8), (24, 0.22, 10), (32, 0.2, 12)))
+    return (np.clip(0.4 * x, -1, 1) * _env(n, sr, 0.004, 0.25, 0.75, 0.03)).astype(np.float32)
+
+
 def zap(sr, freqs, dur):
     """Laser: a tone falling four octaves in a blink."""
     n = int(0.28 * sr)
@@ -723,17 +743,17 @@ VOICES = {
     "lead": lead, "chip": chip, "fiddle": fiddle, "flute": flute, "panflute": panflute,
     "marimba": marimba, "vibes": vibes, "steelpan": steelpan, "bell": bell, "kalimba": kalimba,
     "horn": horn, "trumpet": trumpet, "orchhit": orchhit, "hoover": hoover, "acid": acid, "stab": stab, "growl": growl, "talk": talk, "sax": sax, "harmonica": harmonica,
-    "slide": slide, "funk": funk, "whistle": whistle, "organbass": organbass, "tom": tom, "zap": zap, "bongo": bongo, "timbale": timbale, "agogo": agogo,
+    "slide": slide, "funk": funk, "whistle": whistle, "organbass": organbass, "partybass": partybass, "snarl": snarl, "tom": tom, "zap": zap, "bongo": bongo, "timbale": timbale, "agogo": agogo,
 }
 DRUMS = {"kick", "clubkick", "partykick", "ride", "hardkick", "snare", "clap", "bigclap", "snap", "rim", "hat", "openhat", "shaker", "tambourine", "crash",
          "cowbell", "conga", "clave", "tom", "zap", "bongo", "timbale", "agogo", "snareroll", "riser", "impact"}
-BASS = {"bass", "donk", "sub", "upright", "organbass", "reese", "reversebass", "wobble", "logdrum", "kick808"}
+BASS = {"bass", "partybass", "snarl", "donk", "sub", "upright", "organbass", "reese", "reversebass", "wobble", "logdrum", "kick808"}
 
 # How instruments are grouped in menus
 CATEGORIES = {
     "Drums & percussion": ["kick", "clubkick", "partykick", "kick808", "hardkick", "snare", "clap", "bigclap", "snap", "rim", "hat", "openhat", "ride", "shaker",
                            "tambourine", "crash", "cowbell", "conga", "bongo", "timbale", "agogo", "clave", "tom"],
-    "Bass": ["bass", "donk", "sub", "upright", "organbass", "reese", "reversebass", "wobble", "logdrum"],
+    "Bass": ["bass", "partybass", "snarl", "donk", "sub", "upright", "organbass", "reese", "reversebass", "wobble", "logdrum"],
     "Guitars & strings": ["strum", "guitar", "power", "funk", "slide", "pluck", "banjo", "sitar", "fiddle", "strings"],
     "Keys": ["piano", "warmpiano", "rhodes", "organ", "accordion"],
     "Synths": ["supersaw", "anthem", "softlead", "pad", "lead", "stab", "orchhit", "hoover", "acid", "growl", "talk", "chip"],
@@ -745,6 +765,7 @@ CATEGORIES = {
 
 # What a newly added instrument plays until you edit it: (pattern, notes, octave, note length in 16ths)
 DEFAULT_PARTS = {
+    "partybass": ("X..X..X..X..X.X.", "R", 1, 1.2), "snarl": ("X..X..X..X..X.X.", "R", 1, 1.2),
     "clubkick": ("X...X...X...X...", "R", 2, 1), "partykick": ("X...X...X...X...", "R", 2, 1), "ride": ("x.x.x.x.x.x.x.x.", "R", 2, 1),
     "anthem": ("X..X..X..X..X.X.", "A", 4, 2), "uplifter": ("x" + "." * 63, "R", 3, 64),
     "kick": ("X...X...X...X...", "R", 2, 1), "kick808": ("X.........X.....", "R", 1, 6), "hardkick": ("X...X...X...X...", "R", 2, 1),
