@@ -22,6 +22,14 @@ djai transform song.mp3 -g avicii -o out.mp3
 - Measurements are not listening. Say "measured", never "sounds good"; the user's ears decide.
 - New styles come from published breakdowns or a measured reference, not from guesses. Copy how a
   style is built, never a particular song's melody or recording.
+- **The playbook is in the app since 31 December 2026** (dance styles, not tropical): `remix.PLANS` / `choose_plan` pick how a song is built ("own drop" when
+  `find_chants` hears a wordless crowd, "straight in" for guitar-led songs, "riff" when the style's `Flow.riff` asks for it, else "sing-along"); `_dance_round`
+  lays it out. The chorus is always sung whole and in order, never one line round and round (the old form played its first four bars twice, then went round up to five times).
+- Before a drop everything is as full as the singer: the song's own band *and bass* stay (`role_of`, `g_bass`), `MUSIC_UNDER` and `LOW_UNDER` hold them against the
+  voice four bars at a time, a synth bass (`floor`) only makes up what is missing, and all of it leaves in the last two bars.
+- `RIFFS`: a drop's stab plays a whole bar with two or more hits between the beats; the song picks among its style's four (`pick_rhythm(number=)`). In festival styles the
+  bass moves with it (`Party.joined`): with an off-beat bass of its own, that off-beat was all one could make out. Nobody singing: louder, brighter (`FLOOR_ALONE`, `BITE`), with a top line (`MOTIFS`).
+- Lyrics are read without the speech filter (`words.listen`); `really_sung` drops words made up in silence. The cache is `.words2.json`.
 - A dance style is a `remix.Drop` (chord sound, its rhythms, who plays the tune and when, note length, balance)
   plus a `remix.Flow` (bars of riff, drop lengths, build, whether the beat runs under the verse) plus a tempo of
   its own (`bpm_range` narrower than 8% means "always this speed"). Who plays outside the drop: `arrange_club`,

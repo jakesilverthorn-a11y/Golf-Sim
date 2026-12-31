@@ -128,7 +128,7 @@ def test_verses_have_no_drums_and_choruses_no_kick():
     def playing(bar, role):
         return {l.sound for l in parts if remix.role(l.sound) == role and bar in l.bars and l.sound != "riser"}
     assert not playing(3, "drums") and not playing(3, "bass") and playing(3, "music")
-    assert "clap" in playing(10, "drums") and "kick" not in playing(10, "drums") and playing(10, "bass")
+    assert "clap" in playing(10, "drums") and "kick" not in playing(10, "drums")
     assert not playing(23, "drums") and not playing(23, "music")  # the held breath before the drop
     assert "clubkick" in playing(24, "drums") and "clubkick" not in playing(31, "drums") and "clubkick" in playing(32, "drums")
 
@@ -141,10 +141,12 @@ def test_form_is_whole_phrases_and_her_line_returns_in_the_drop():
     assert f.sections[-1].kind == "ring"  # a DJ outro fades too
     assert len(f.order) == len(f.sung) == f.sections[-1].end
     drop = next(s for s in f.sections if s.kind == "drop")
-    # the riff alone, the bar that leads into her line, then the chorus sung straight through: never four bars on repeat
-    assert f.order[drop.start : drop.start + 8] == [28, 29, 30, 31, 28, 29, 30, 27]
-    assert f.order[drop.start + 8 : drop.start + 16] == list(range(28, 36))
-    assert f.sung[drop.start : drop.start + 16] == [False] * 8 + [True] * 8
+    # the riff alone, then the whole chorus sung straight through: never four bars on repeat
+    assert f.order[drop.start : drop.start + 8] == [28, 29, 30, 31] * 2
+    assert f.order[drop.start + 8 : drop.start + 24] == list(range(24, 40))
+    assert f.sung[drop.start : drop.start + 24] == [False] * 8 + [True] * 16
+    before = next(s for s in f.sections if s.kind == "lift").start
+    assert f.order[before : drop.start] == list(range(24, 40))  # and the whole chorus is what builds up to it
     assert not any(f.sung[:16])
     assert f.order[16] == 8 and f.sung[16]  # the verse follows the DJ intro directly
 
@@ -321,10 +323,10 @@ def test_big_drop_stops_for_the_crowd_then_grows(name):
     assert "ride" not in at(24) and "uplifter" in at(19)
     form = remix.make_form([S(0, 8, 0), S(8, 24, 2), S(24, 40, 3), S(40, 56, 2), S(56, 72, 3)], 7, 72, 0, 0, True, 16, {}, 71, 72, g.form)
     drops = [s for s in form.sections if s.kind == "drop"]
-    assert [s.end - s.start for s in drops] == [16, 24]
-    for s in drops:  # the riff alone for seven bars, then the chorus over the full drop to the end
+    assert [s.end - s.start for s in drops] == [24, 24]
+    for s, chorus in zip(drops, (24, 56)):  # the riff alone for eight bars, then the whole chorus over the full drop
         assert not any(form.sung[s.start : s.start + 8]) and all(form.sung[s.start + 8 : s.end])
-        assert form.order[s.start + 7] + 1 == form.order[s.start + 8]  # her pick-up runs straight into the line
+        assert form.order[s.start + 8 : s.end] == list(range(chorus, chorus + 16))
 
 
 def test_everything_ducks_under_the_kick_in_a_big_drop(song40):
@@ -568,7 +570,10 @@ def test_every_style_has_its_own_running_order():
         f = remix.FLOWS.get(name, remix.Flow())
         form = remix.make_form(plan, 7, 72, 0, 0, True, 16, {}, 71, 72, "festival", flow=f)
         for s in (s for s in form.sections if s.kind == "drop"):
-            assert not any(form.sung[s.start : s.start + f.riff]) and all(form.sung[s.start + f.riff : s.end])
+            assert not any(form.sung[s.start : s.start + f.riff]) and form.sung[s.start + f.riff]
+            heard = [b for b, yes in zip(form.order[s.start : s.end], form.sung[s.start : s.end]) if yes]
+            assert max(heard.count(b) for b in heard) <= 2 and len(set(heard)) == 16  # all of the chorus, and no line round and round
+            assert (s.end - s.start) % 8 == 0
         return tuple((s.kind, s.end - s.start) for s in form.sections)
     assert ("build", 4) in flow("house") and ("build", 8) in flow("trance")
     assert len({flow(n) for n in ("house", "techno", "edm", "dnb", "dubstep", "synthwave")}) == 6
@@ -874,3 +879,91 @@ def test_the_first_hit_of_a_drop_opens_wide_and_keeps_its_bass(song40):
     later = [drop.start + k for k in (1, 2, 4, 5)]
     assert beat(top, drop.start) > 1.1 * np.median([beat(top, b) for b in later])
     assert beat(low, drop.start) > 0.8 * np.median([beat(low, b) for b in later])
+
+
+def _plan(**kw):
+    S = remix.Section
+    song = [S(0, 4, 0), S(4, 24, 2), S(24, 36, 3), S(36, 56, 2), S(56, 72, 3), S(72, 100, 2)]
+    form = remix.make_form(song, 4, 100, 0, 0, True, 16, {}, 99, 100, "festival", voiced=set(range(4, 36)) | set(range(52, 100)), flow=remix.FLOWS["edm"], **kw)
+    return form, [(s.kind, form.order[s.start : s.end], form.sung[s.start : s.end]) for s in form.sections]
+
+
+def test_a_song_with_a_drop_of_its_own_keeps_it():
+    form, secs = _plan(plan="own drop", chants=[(35, 51), (74, 89)])  # as Clarity: chorus, then a crowd without words, then the chorus again
+    drops = [x for x in secs if x[0] == "drop"]
+    assert drops[0][1][:16] == list(range(36, 52)) and drops[0][1][16:24] == list(range(52, 60)) and all(drops[0][2][:24])
+    assert drops[1][1][:16] == list(range(76, 92))  # moved onto the four-bar grid
+    kinds = [x[0] for x in secs]
+    assert kinds[:5] == ["intro", "verse", "lift", "build", "drop"]
+    assert secs[2][1] + secs[3][1] == list(range(24, 36))  # the whole chorus leads up to it, its last line lands on the drop
+
+
+def test_a_country_song_runs_straight_into_its_chorus():
+    form, secs = _plan(plan="straight in")
+    kinds = [x[0] for x in secs]
+    assert kinds[: kinds.index("drop") + 1] == ["intro", "verse", "build", "drop"]
+    first = secs[kinds.index("drop")]
+    assert first[1][:12] == list(range(24, 36)) and first[2] == [True] * 12 + [False] * 4  # twelve bars of chorus, four of riff
+    assert secs[kinds.index("drop") + 1][0] == "verse" and form.sections[kinds.index("drop") + 1].level == 2  # the beat rolls on
+    last = [x for x in secs if x[0] == "drop"][-1]
+    assert last[1][:16] == list(range(56, 72))
+
+
+def test_the_song_and_the_style_choose_the_plan():
+    f = remix.FLOWS
+    assert remix.choose_plan(f["edm"], [(36, 52)], "slide guitar") == "own drop"
+    assert remix.choose_plan(f["edm"], [], "slide guitar") == "straight in"
+    assert remix.choose_plan(f["edm"], [], "piano") == remix.choose_plan(f["edm"], [], None) == "sing-along"
+    assert remix.choose_plan(f["tech_house"], [], "banjo") == "riff"
+    assert set(remix.PLANS) == {"own drop", "straight in", "sing-along", "riff"}
+
+
+def test_every_riff_is_a_whole_bar_with_hits_between_the_beats():
+    assert set(remix.RIFFS) <= set(remix.PARTY)
+    for name, some in remix.RIFFS.items():
+        assert len(set(some)) == len(some) >= 4, name
+        for r in some:
+            on = [i for i, c in enumerate(r) if c != "."]
+            assert len(r) == 16 and sum(i % 2 for i in on) >= 2 and len({r[i : i + 4] for i in range(0, 16, 4)}) > 1, (name, r)
+
+
+def test_the_riff_has_a_top_line_only_when_nobody_sings():
+    S = remix.Section
+    secs = [S(0, 8, 2, True, kind="build"), S(8, 24, 3, kind="drop"), S(24, 26, 1, kind="ring")]
+    riff = remix.RIFFS["edm"][1]
+    parts = remix._club_parts(genres.get("edm").layers, secs, [], "anthem", remix.Palette(riff=riff), "edm", 1, frozenset(range(16, 24)))
+    top = {b for l in parts if "top line" in l.name for b in l.bars}
+    assert top and top <= set(range(16, 24))
+    at = lambda b, name: {l.pattern for l in parts if l.name == name and b in l.bars}  # noqa: E731
+    assert at(9, "drop stab") == at(9, "drop bass") == {riff}  # the bass moves with it
+
+
+def test_a_crowd_without_words_is_found_and_a_singer_is_not():
+    sr, bar = 22050, 2.0
+    rng = np.random.default_rng(5)
+    def sing(seed):  # sixteen notes of a bar, each with its own loudness
+        r = np.random.default_rng(seed)
+        t = np.arange(int(sr * bar / 16)) / sr
+        return np.concatenate([r.uniform(0.02, 0.5) * sum(np.sin(2 * np.pi * f * k * t) / k for k in (1, 2, 3)) for f in r.uniform(200, 900, 16)])
+    bars = [np.arange(5) * bar / 4 + i * bar for i in range(48)]
+    y = np.concatenate([sing(100 + i % 2 if 20 <= i < 36 else i) for i in range(48)])
+    v = np.stack([y, y]).astype(np.float32) + rng.normal(0, 1e-4, (2, len(y))).astype(np.float32)
+    words = [(i * bar + 0.4 * k, i * bar + 0.4 * k + 0.3, "la") for i in range(48) if not 20 <= i < 36 for k in range(4)]
+    assert remix.find_chants(v, sr, bars, words) == [(20, 36)]
+    assert remix.find_chants(v, sr, bars, []) == []  # no words to go by, nothing claimed
+    assert remix.find_chants(v, sr, bars, [(i * bar + 0.4 * k, i * bar + 0.4 * k + 0.3, "la") for i in range(48) for k in range(4)]) == []
+
+
+def test_what_comes_before_the_drop_is_as_full_as_the_singer(song40):
+    """The listener's words: "it sounds like it's only vocals". The band and a bass are there from the verse on."""
+    from scipy import signal
+    mix, final, secs, _ = _build(song40, "edm")
+    bars = final.bars()
+    low = signal.sosfiltfilt(signal.butter(4, 120, fs=SR, output="sos"), mix.mean(0))
+    deep = lambda p, q: 10 * np.log10(np.mean(low[int(bars[p][0] * SR) : int(bars[q - 1][-1] * SR)] ** 2) + 1e-12)  # noqa: E731
+    build, drop = next((x, y) for x, y in zip(secs, secs[1:]) if y.kind == "drop")
+    lift = next(s for s in secs if s.kind == "lift")
+    inside = deep(drop.start, drop.start + 7)
+    assert -20 < deep(lift.start, lift.end) - inside < -2  # a bass, but the drop's is another matter
+    assert deep(build.start, build.end - 2) - inside > -20
+    assert deep(build.end - 1, build.end) - inside < -14  # gone in the last bar, so that it can come back

@@ -51,3 +51,12 @@ def test_other_alphabets_count_as_words():
     song = sing((4, "мы шли по берегу реки одни"), (8, "унеси меня за синее море"), (20, "унеси меня за синее море"), (24, "и ничего не росло в саду"))
     h = words.hook(song, BARS)
     assert h[8] == 1 and h[20] == 1 and h[4] == 0
+
+
+def test_words_where_nobody_sings_are_dropped():
+    rate = 16000
+    y = np.zeros(10 * rate, np.float32)
+    y[2 * rate : 6 * rate] = 0.3 * np.sin(2 * np.pi * 220 * np.arange(4 * rate) / rate)
+    said = [(0.5, 0.9, "thanks"), (2.0, 2.4, "hold"), (5.8, 6.3, "on"), (8.0, 8.5, "you")]
+    assert [w for _, _, w in words.really_sung(said, y, rate)] == ["hold", "on"]
+    assert words.really_sung(said, y[:0], rate) == []

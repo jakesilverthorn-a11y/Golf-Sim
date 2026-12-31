@@ -49,7 +49,9 @@ combination, and click **Use these settings** on any result to go back to it.
    a build, a beat of near silence, then a drop about 10 dB louder than the verse, whose lead
    plays the singer's own chorus melody and brings the sung line back halfway. Twice, then out;
    bridges and extra choruses are left out. The voice is brightened to a finished-record tone.
-   A dance drop is a hard kick and clap, one bass, one short stab and the singer. Every style has its own
+   The song decides how it is put together: one with a wordless chant keeps it as its drop, a country song runs straight into its chorus,
+   others build up with the whole chorus and sing it again over the beat. The verse stays as full as the singer.
+   A dance drop is a hard kick and clap, one bass, one riff and the singer. Every style has its own
    of each, and its own running order and speed: organ bass and piano for house, a bouncing bass and
    almost nothing else for tech house, banjo and a stomp for country EDM, glittering sixteenths for trance. The verse, lift and build are played by the style's instruments too, and the drop gets chords the style likes when they fit what is sung. Another network listens for the instruments in the recording, and
    those play along quietly behind the style's own, with a second one joining for the last drop.

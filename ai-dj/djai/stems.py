@@ -80,7 +80,7 @@ def words_of(vocals: np.ndarray, sr: int, say=lambda m: None) -> list:
     """What is sung and when (words.listen), written down once per song and kept beside its stems."""
     from . import words
 
-    path = os.path.join(stems_dir(), f"{_file_key(vocals, sr)}.words.json")
+    path = os.path.join(stems_dir(), f"{_file_key(vocals, sr)}.words2.json")  # 2: the first ones missed whole choruses
     try:
         with open(path, encoding="utf-8") as f:
             return [(float(a), float(b), str(w)) for a, b, w in json.load(f)]

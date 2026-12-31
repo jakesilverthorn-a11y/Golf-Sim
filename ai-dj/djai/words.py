@@ -41,11 +41,23 @@ def listen(vocals: np.ndarray, sr: int, say=lambda m: None) -> list[Word]:
             net = WhisperModel(MODEL, device="cpu", compute_type="int8", download_root=os.path.join(models_dir(), "words"))
         y = librosa.resample(vocals.mean(axis=0), orig_sr=sr, target_sr=RATE).astype(np.float32)
         y /= np.abs(y).max() + 1e-9
-        found, _ = net.transcribe(y, word_timestamps=True, condition_on_previous_text=False, vad_filter=True)
-        return [(float(w.start), float(w.end), w.word.strip()) for s in found for w in (s.words or [])]
+        # No speech filter: it takes loud, layered singing for noise. Over seven songs it left 59% of the singing with words, 92% without it.
+        found, _ = net.transcribe(y, word_timestamps=True, condition_on_previous_text=False, vad_filter=False)
+        return really_sung([(float(w.start), float(w.end), w.word.strip()) for s in found for w in (s.words or [])], y, RATE)
     except Exception as e:  # a remix without the words is better than no remix
         say(f"couldn't write down the words ({type(e).__name__}); finding the chorus by sound")
         return []
+
+
+def really_sung(words: list[Word], y: np.ndarray, rate: int) -> list[Word]:
+    """Without the words that were made up where nobody sings (a transcriber left in silence tends to say something)."""
+    h = rate // 10
+    n = len(y) // h
+    if not n:
+        return []
+    level = 10 * np.log10(np.mean(np.square(y[: n * h].reshape(n, h)), axis=1) + 1e-12)
+    there = level > np.percentile(level, 95) - 30
+    return [w for w in words if there[max(0, int(w[0] * 10) - 1) : int(w[1] * 10) + 2].any()]
 
 
 def title_words(title: str) -> set[str]:

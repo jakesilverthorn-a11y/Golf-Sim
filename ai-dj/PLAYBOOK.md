@@ -1,6 +1,6 @@
 # How DJs build a remix: what we learned, and the pattern to follow
 
-Written 31 December 2026, before any of it is in the app. Two kinds of evidence, kept apart:
+Written 31 December 2026, before any of it was in the app; "ours" below means the app before that day's rebuild. Two kinds of evidence, kept apart:
 **measured** (taken apart with our own tools) and **read** (articles and papers, linked). Measured: six remixes or dance songs, five of them beside
 their originals (FERDYN's "Hot N Cold", Kygo's "Often", Cedric Gervais's "Young and Beautiful", VAVO & DLAY's "We Got History", DJ Tropical's "My Heart Will Go On"),
 Zedd's "Clarity" itself, and the eleven clearest drops of two DJ sets (Country EDM Party Mix 8, Two Friends Big Bootie 15): **23 drops** in all.

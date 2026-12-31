@@ -150,22 +150,27 @@ def tuning(y: np.ndarray, sr: int) -> float:
     return float(100 * np.angle(z) / (2 * np.pi)) if abs(z) > 0.6 else 0.0
 
 
-def pick_rhythm(tune: list[list[tuple]], choices: tuple[str, ...] = RHYTHMS, groove: tuple[float, ...] = ()) -> str:
+def pick_rhythm(tune: list[list[tuple]], choices: tuple[str, ...] = RHYTHMS, groove: tuple[float, ...] = (), number: int | None = None) -> str:
     """The drop rhythm closest to how the chorus is sung, and to the recording's own groove if that is given.
-    tune: bars of (step, steps long, midi)."""
+    tune: bars of (step, steps long, midi). number: any number that belongs to the song; where several fit about
+    equally well it decides, so that not every song ends up with the same one."""
     weight = np.zeros(16)
     for bar in tune:
         for at, length, _ in bar:
             weight[int(at) % 16] += min(length, 4)
-    if not weight.any():
+    if not weight.any() and number is None:
         return choices[0]
-    weight /= weight.sum()
+    weight /= weight.sum() or 1.0
     if len(groove) == 16 and sum(groove) > 0:
         weight = 0.65 * weight + 0.35 * np.array(groove) / sum(groove)
 
     def fit(r: str) -> float:
         on = np.array([c != "." for c in r])
         return float(weight[on].mean() - weight[~on].mean())
+    if number is not None:
+        best = max(fit(r) for r in choices)
+        good = [r for r in choices if fit(r) >= best - 0.02]
+        return good[number % len(good)]
     return max(choices, key=lambda r: fit(r) + (0.004 if r == choices[0] else 0))
 
 

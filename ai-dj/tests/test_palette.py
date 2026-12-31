@@ -44,6 +44,8 @@ def test_rhythm_follows_the_way_the_chorus_is_sung():
         assert len(r) == 16
         assert palette.pick_rhythm([[(i, 1, 60) for i, c in enumerate(r) if c != "."]] * 4) == r
     assert palette.pick_rhythm([]) == palette.RHYTHMS[0]
+    assert len({palette.pick_rhythm([], number=n) for n in range(8)}) == len(palette.RHYTHMS)  # nothing to go by: the song's number decides
+    assert palette.pick_rhythm([], number=5) == palette.pick_rhythm([], number=5)
 
 
 def test_tune_fits_every_rhythm():

@@ -842,6 +842,9 @@ def _chord_freqs(chord: Chord, octave: int, symbol: str, arp_index: int) -> tupl
     third = 4 if chord.quality == "maj" else 3
     seventh = 11 if chord.quality == "maj" else 10
     tones = {"R": 0, "3": third, "5": 7, "7": seventh, "8": 12}
+    if symbol in "lmhH":  # one voice of that same chord: low, middle, high, and the low one an octave up
+        three = sorted(_chord_freqs(chord, octave, "C", 0))
+        return (three["lmh".index(symbol)],) if symbol != "H" else (2 * three[0],)
     if symbol in "CJ":
         # voice-lead: keep the chord inside one octave so changes move by small steps, not leaps
         low = 12 * (octave + 2) - 5
