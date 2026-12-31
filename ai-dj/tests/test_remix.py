@@ -833,3 +833,29 @@ def test_the_last_line_before_a_drop_is_never_thrown_away():
     # the same without a breath anywhere: the last dip is just before "down"
     (_, end, _), _ = remix.cut_points(runs, [(10.0, 60.0)], 2.0, 300.0, [(30.0, 0.2), (33.0, 0.2), (34.7, 0.1)])
     assert end >= 35.9
+
+
+def test_a_drop_is_a_beat_one_bass_one_stab_and_the_singer():
+    S = remix.Section
+    secs = [S(0, 8, 1, kind="verse"), S(8, 16, 2, True, kind="build"), S(16, 40, 3, kind="drop"), S(40, 48, 2, True, kind="build"),
+            S(48, 72, 3, kind="drop"), S(72, 74, 1, kind="ring")]
+    for name in remix.PARTY:
+        g = genres.get(name)
+        parts = remix._club_parts(g.layers, secs, [], g.form, genre=name)
+        at = lambda b, r: {l.sound for l in parts if l.bars and b in l.bars and remix.role(l.sound) == r}  # noqa: E731
+        for b in (*range(16, 23), *range(24, 31)):
+            assert len(at(b, "bass")) == 1 and len(at(b, "music")) == 1 and at(b, "drums") & set(remix.KICKS), (name, b)
+        what = lambda b: {(l.sound, l.pattern) for l in parts if b in l.bars and remix.role(l.sound) != "drums"}  # noqa: E731
+        assert what(16) != what(20) and what(16) == what(18), name  # a question, held, and its answer
+        mine = remix._club_parts(g.layers, secs, [], g.form, remix.Palette(main="banjo", front=True), name)
+        assert {l.sound for l in mine if 18 in l.bars and remix.role(l.sound) == "music"} == {"strum"}, name  # the one you asked for by name
+    looks = [(p.kick, p.clap, p.bass, p.top) for p in remix.PARTY.values()]
+    assert len(set(looks)) == len(looks)
+
+
+def test_new_drums_and_bass_can_be_heard_on_their_own():
+    from djai.instruments import render_note
+    level = lambda x, *f: float(np.sqrt(np.mean(render_note(x, SR, f, 0.15) ** 2)))  # noqa: E731
+    assert level("bigclap") > 1.5 * level("clap")
+    kick = render_note("partykick", SR, (), 0.2).mean(0)
+    assert np.abs(kick[: SR // 100]).max() > 0.3 and np.isfinite(kick).all() and level("donk", 55.0) > 0.1
