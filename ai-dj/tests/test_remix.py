@@ -330,12 +330,12 @@ def test_everything_ducks_under_the_kick_in_a_big_drop(song40):
     mix, final, secs, _ = _build(song40, "edm")
     bars, drop = final.bars(), next(s for s in secs if s.kind == "drop")
     from scipy import signal
-    low = signal.sosfiltfilt(signal.butter(4, 150, fs=SR, output="sos"), mix.mean(0))
+    crack = signal.sosfiltfilt(signal.butter(4, 2000, "highpass", fs=SR, output="sos"), mix.mean(0))
     b = bars[drop.start + 2]
     q = (b[1] - b[0]) / 4
-    power = lambda k: np.mean([np.mean(low[int((t + k * q) * SR) : int((t + (k + 1) * q) * SR)] ** 2) for t in b[:4]])  # noqa: E731
-    assert power(0) > 2 * max(power(2), power(3))  # the kick itself rings into the second 16th
-    stop = drop.start + remix.FLOWS["edm"].riff - 1
+    power = lambda k: np.mean([np.mean(crack[int((t + k * q) * SR) : int((t + (k + 1) * q) * SR)] ** 2) for t in (b[0], b[2])])  # noqa: E731 - beats without a clap
+    assert power(0) > 2 * max(power(1), power(3))  # you hear every kick land; the open hat is on the third 16th
+    stop = drop.start + remix.PHRASE - 1
     assert _loud(mix, bars, stop, stop + 1) < _loud(mix, bars, stop + 1, stop + 2) - 2
 
 
@@ -664,7 +664,7 @@ def test_the_last_drop_is_bigger_and_every_drop_grows():
         parts = remix._club_parts(g.layers, secs, [], g.form, genre=name)
         at = lambda b: {l.name for l in parts if l.bars and b in l.bars}  # noqa: E731
         tuned = lambda b: {l.name for l in parts if l.bars and b in l.bars and remix.role(l.sound) == "music"}  # noqa: E731
-        assert len(tuned(18)) <= 2 and len(tuned(26)) <= 3 and len(tuned(50)) <= 3, (name, tuned(18), tuned(26), tuned(50))  # beat and bass, not an orchestra
+        assert len(tuned(18)) <= (1 if name in remix.PARTY else 2) and len(tuned(26)) <= 3 and len(tuned(50)) <= 3, (name, tuned(18), tuned(26), tuned(50))  # beat and bass, not an orchestra
         assert len(at(26)) > len(at(18)), name  # but something joins
         assert {n for n in at(58) if n.startswith("last drop's")} and not {n for n in at(18) if n.startswith("last drop's")}, name
 
@@ -693,6 +693,11 @@ def test_every_style_has_line_ups_that_differ_and_answer_back():
             at = lambda b: {l.name for l in parts if l.bars and b in l.bars}  # noqa: E731
             told = [b for b in range(16, 39) if {n for n in at(b) if n.endswith("answer")}]
             assert remix.locks(remix.Palette().rhythm) and not told, (name, c.name)  # one riff, everybody on it
+            if name in remix.PARTY:
+                assert len({l.sound for l in parts if l.bars and 18 in l.bars and remix.role(l.sound) == "music"}) <= 1, name
+                assert any(f"drop {c.drums[0]}" in n for n in at(25)) and not any(f"drop {c.drums[0]}" in n for n in at(17)), name
+                assert "drop fill" in at(23), name
+                continue
             loose = remix._club_parts(g.layers, secs, [], g.form, remix.Palette(cast=i, rhythm="X..X..X........."), name)
             told = {b for l in loose if l.name.endswith("answer") for b in l.bars or [] if b < 40}
             assert len(told) >= 2 and min(told) >= 24, (name, c.name)  # a sparse rhythm leaves room for a reply

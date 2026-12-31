@@ -43,7 +43,7 @@ DJ_KIT = [
 SUSTAINED = {"pad", "strings", "choir", "piano", "rhodes", "organ", "strum", "guitar", "accordion", "vibes"}
 BIG = {"supersaw", "anthem", "lead", "brass", "crash", "power", "chip"}
 LIGHT_DRUMS = {"hat", "shaker", "tambourine", "rim", "conga", "clave", "bongo", "timbale", "agogo", "cowbell"}
-KICKS = ("kick", "clubkick", "kick808", "hardkick")
+KICKS = ("kick", "clubkick", "partykick", "kick808", "hardkick")
 
 # New-part levels relative to the vocal in the loudest sections, dB: drums, bass, music
 BALANCE = {"Electronic": (-0.5, 0.0, -3.5), "Hip-hop & R&B": (-0.5, -3.0, -8.0), "Latin & global": (-1.0, -4.0, -5.0),
@@ -503,17 +503,19 @@ SCENES = {
                       (("chip", RUN, "A", 5, -14, 0.9), ("snare", QUARTERS, "R", 2, -8, 1)), band=0.3),
 }
 FLOWS = {  # bars. Club styles roll on; festival ones stop, climb and hit
-    "edm": Flow(first=24, last=32),  # eight bars of riff, then everybody sings
-    "house": Flow(build=4, groove=True),
-    "tech_house": Flow(riff=16, first=24, last=24, build=4, groove=True),
-    "techno": Flow(riff=16, first=24, last=32, build=4, groove=True),
-    "trance": Flow(riff=16, first=24, last=32),
-    "hardstyle": Flow(riff=16, first=24, last=32),
-    "dubstep": Flow(riff=16, first=24, last=24),
-    "dnb": Flow(riff=16, first=32, last=32),
-    "future_bass": Flow(build=4),
-    "ukgarage": Flow(build=4, groove=True),
-    "jersey_club": Flow(build=4, groove=True),
+    "edm": Flow(riff=0, last=32),  # riff=0: everybody sings from the first beat of the drop (the user's pick of three)
+    "progressive_house": Flow(riff=0),
+    "country_edm": Flow(riff=0),
+    "house": Flow(riff=0, build=4, groove=True),
+    "tech_house": Flow(first=24, last=24, build=4, groove=True),  # beat, bass and stab alone first
+    "techno": Flow(first=32, last=32, build=4, groove=True),
+    "trance": Flow(riff=0, last=32),
+    "hardstyle": Flow(riff=0),
+    "dubstep": Flow(first=24, last=24),
+    "dnb": Flow(riff=0, first=32, last=32),
+    "future_bass": Flow(riff=0, build=4),
+    "ukgarage": Flow(riff=0, build=4, groove=True),
+    "jersey_club": Flow(riff=0, build=4, groove=True),
 }
 
 
@@ -798,40 +800,65 @@ def crowd_drop(parts: list[Layer], sections: list[Section], drop: Drop = DROPS["
 
 @dataclass(frozen=True)
 class Party:
-    """A drop with four things in it: a beat, one bass that bounces, one short stab, and her. Parts are (sound, pattern, notes, octave, length)."""
-    bass: tuple
-    stab: tuple
-    top: tuple = (("openhat", "..X...X...X...X.", -5), ("hat", "x.xxx.xxx.xxx.xx", -15))  # sound, pattern, dB
-    later: tuple = (("shaker", "x-xxx-xxx-xxx-xx", -13),)  # what joins after eight bars
-    loud: tuple[float, float, float] = (8.5, 6.0, -2.5)  # drums, bass, stab: dB against the voice
+    """A drop with four things in it: a beat, one bass that moves, one short stab, and her. "Too much instruments and not
+    enough beat" (the user); three pros' drops have two or three notes sounding. Patterns are 16ths of a bar."""
+    kick: tuple[str, str]
+    clap: tuple[str, str]
+    bass: tuple[str, str, str, int, float]  # sound, pattern, notes, octave, length
+    stabs: tuple[tuple[str, str, str, int, float], ...]  # one per line-up of the style, so the song chooses
+    top: tuple = (("openhat", "..X...X...X...X.", -5), ("hat", "x.xxx.xxx.xxx.xx", -15))  # sound, pattern, dB against the kick
+    later: tuple = (("ride", "x.x.x.x.x.x.x.x.", -9),)  # joins after eight bars, and from the start of the last drop
+    loud: tuple[float, float, float] = (12.0, 9.0, 0.0)  # drums, bass, stab: dB against the voice
 
 
-PARTIES = {
-    "bounce": Party(("donk", "..X..X.X..X..XX.", "RR8RR8", 1, 1.3), ("stab", "......X......X..", "C", 4, 1.0), later=(("shaker", "x-xxx-xxx-xxx-xx", -13), ("conga", "..x....x..x.x...", -12))),
-    "festival": Party(("bass", "..XX..XX..XX..XX", "R", 1, 0.9), ("supersaw", "X..X..X...X.X...", "C", 4, 0.8), later=(("ride", "x.x.x.x.x.x.x.x.", -9),), loud=(9.0, 5.5, -1.5)),
-    "club": Party(("organbass", "..X...X...X..XX.", "RRR8", 1, 1.3), ("piano", "X..X..X...X.X...", "C", 4, 1.2), later=(("tambourine", "..x...x...x...x.", -11), ("conga", "..x....x..x.x...", -11)), loud=(8.5, 6.5, -1.5)),
+FLOOR, HANDS = ("partykick", "X...X...X...X..."), ("bigclap", "....X.......X...")
+SHAKE, CONGA, TAMB = ("shaker", "x-xxx-xxx-xxx-xx", -13), ("conga", "..x....x..x.x...", -11), ("tambourine", "..x...x...x...x.", -11)
+_HIT = "X..X..X...X.X..."
+PARTY: dict[str, Party] = {
+    "edm": Party(FLOOR, HANDS, ("bass", "..XX..XX..XX..XX", "R", 1, 1.0), (("supersaw", _HIT, "C", 4, 0.8), ("piano", _HIT, "C", 4, 1.2), ("stab", "X..X..X..X..X.X.", "C", 4, 1.0))),
+    "progressive_house": Party(FLOOR, HANDS, ("bass", "..X...X...X...X.", "R", 1, 1.8), (("piano", "X..X..X..X..X...", "C", 4, 2.0), ("guitar", "X..X..X..X..X...", "C", 3, 1.5), ("supersaw", "X.....X...X.....", "C", 4, 2.0)), later=(TAMB, SHAKE)),
+    "country_edm": Party(FLOOR, HANDS, ("bass", "..XX..XX..XX..XX", "RRR5", 1, 1.0), (("banjo", "X.xX.xX.x.X.xXx.", "A", 4, 1.0), ("slide", "X.....X...X.....", "C", 4, 2.5), ("power", _HIT, "R", 2, 1.2)), later=(TAMB,)),
+    "house": Party(FLOOR, HANDS, ("organbass", "..X...X...X..XX.", "RRR8", 1, 1.3), (("piano", _HIT, "C", 4, 1.2), ("organ", "..X..X....X..X..", "J", 4, 1.0), ("stab", "..X..X....X..X..", "J", 4, 1.0)), later=(TAMB, CONGA), loud=(12.0, 9.5, 0.0)),
+    "tech_house": Party(FLOOR, HANDS, ("donk", "..X..X.X..X..XX.", "RR8RR8", 1, 1.3), (("stab", "......X......X..", "C", 4, 1.0), ("horn", "......X......X..", "C", 3, 1.2), ("marimba", "..X..X.....X..X.", "A", 4, 1.0)), later=(SHAKE, CONGA), loud=(12.0, 9.5, -2.0)),
+    "techno": Party(FLOOR, ("clap", "....X.......X..."), ("reese", "..xX..xX..xX..xX", "R", 1, 0.9), (("stab", "...X..X.........", "C", 3, 1.0), ("hoover", "X.........X.....", "R", 3, 1.5), ("acid", "x.xxX.xx.xx.X.xx", "RR8R", 3, 1.0)), later=(("ride", "..x...x...x...x.", -6),), loud=(12.5, 9.0, -2.0)),
+    "trance": Party(FLOOR, HANDS, ("bass", ".xXx.xXx.xXx.xXx", "R", 1, 0.8), (("supersaw", "..X...X...X...X.", "C", 4, 1.4), ("pluck", "x.xxx.xxx.xxx.xx", "A", 5, 1.0), ("supersaw", "x.xxx.xxx.xxx.xx", "A", 5, 0.8)), loud=(11.5, 9.0, 0.5)),
+    "hardstyle": Party(("hardkick", "X...X...X...X..."), HANDS, ("reversebass", "..X...X...X...X.", "R", 1, 2.0), (("lead", "X.....X.....X...", "C", 4, 2.0), ("hoover", "X.....X.....X...", "R", 4, 2.0), ("supersaw", "X.....X.....X...", "C", 4, 2.0))),
+    "dubstep": Party(("partykick", "X.........X....."), ("bigclap", "........X......."), ("wobble", "X..X..X...X.X...", "RRR8R", 1, 1.8), (("supersaw", "X.............X.", "C", 4, 2.0), ("orchhit", "X.............X.", "R", 3, 2.0), ("growl", "......X.....X.X.", "RR8R", 2, 1.2)), top=(("hat", "x.x.x.x.x.x.xxxx", -12),), later=(("ride", "x...x...x...x...", -8),)),
+    "dnb": Party(("partykick", "X.........X....."), ("bigclap", "....X.......X..."), ("reese", "X..X..X...X..X..", "RRR8R", 1, 1.8), (("piano", "X..X..X.........", "C", 4, 1.2), ("stab", "X..X..X.........", "C", 4, 1.0), ("strings", "X.......X.......", "C", 4, 4.0)), top=(("hat", "x.xXx.xXx.xXx.xX", -9), ("ride", "x.x.x.x.x.x.x.x.", -13)), later=(SHAKE,)),
+    "future_bass": Party(("partykick", "X.....X...X....."), ("bigclap", "........X......."), ("sub", "X..X..X.X..X..X.", "R", 1, 1.8), (("supersaw", "X..X..X.X..X..X.", "C", 4, 1.8), ("supersaw", "X.X...X.X...X.X.", "C", 4, 1.8), ("bell", "X..X..X.X..X..X.", "C", 5, 1.5)), top=(("hat", "x.x.x.xxx.x.xxxx", -12),), later=(("openhat", "..x...x...x...x.", -8),), loud=(11.0, 8.0, 2.0)),
+    "ukgarage": Party(("partykick", "X.........X....."), ("bigclap", "....X.......X..."), ("donk", "X..X..X...X..X..", "RR8RR5", 1, 1.3), (("organ", "...X..X.....X...", "C", 4, 1.0), ("stab", "...X..X.....X...", "J", 4, 1.0), ("vibes", "...X..X.....X...", "J", 4, 1.0)), top=(("hat", "..x...x.x.x...x.", -8), ("openhat", "......x.......x.", -8)), later=(SHAKE,)),
+    "jersey_club": Party(("partykick", "X...X...X..X..X."), ("bigclap", "....X.......X..."), ("sub", "X..X..X.........", "R", 1, 2.0), (("pluck", "X..X..X...X.....", "C", 4, 1.0), ("bell", "X..X..X.........", "A", 5, 1.0), ("stab", "X..X..X.........", "C", 4, 1.0)), top=(("hat", "x.x.x.x.x.x.x.xx", -13),), later=(SHAKE,)),
 }
-PARTY: dict[str, str] = {}  # which style drops into which
 
 
-def party(parts: list[Layer], sections: list[Section], look: Party) -> list[Layer]:
-    """Clear the drops and put a party in them. The user: "too much instruments and not enough beat"."""
+def party(parts: list[Layer], sections: list[Section], look: Party, take: int = 0, cast: Cast | None = None) -> list[Layer]:
+    """Clear the drops and put a party in them. take: which of the style's stabs; cast: whose percussion joins in, on the song's own rhythm."""
     drops = [s for s in sections if s.kind == "drop"]
     inside = {b for s in drops for b in range(s.start, s.end)}
-    out = [replace(l, bars=[b for b in l.bars or [] if b not in inside]) if l.bars is not None else l for l in parts]
-    fill = {b for s in drops for b in range(s.start + PHRASE - 1, s.end, PHRASE)}
-    plain, later = sorted(inside - fill), sorted(b for s in drops for b in range(s.start, s.end) if b - s.start >= PHRASE and b not in fill or s is drops[-1] and b not in fill)
+    out = [replace(l, bars=[b for b in l.bars if b not in inside]) if l.bars is not None else l for l in parts]
+    fill = {b for s in drops for b in range(s.start + PHRASE - 1, s.end, PHRASE)}  # the last bar of eight steps out before the next one lands
+    plain = sorted(inside - fill)
+    later = [b for b in plain if any(s.start <= b < s.end and (s is drops[-1] or b - s.start >= PHRASE) for s in drops)]
     ones = sorted({b for s in drops for b in range(s.start, s.end, PHRASE)})
-    q = dict(follow_energy=False)
-    hit = lambda sound, pattern, db, bars, name, **k: Layer(sound, pattern, gain_db=db, bars=list(bars), name=name, **{**q, **k})  # noqa: E731
-    out += [hit("clubkick", "X...X...X...X...", 0, plain, "party kick"), hit("clubkick", "X...X...X.......", 0, sorted(fill), "party kick, stepping out"),
-            hit("bigclap", "....X.......X...", -1, plain, "party clap"), hit("bigclap", "....X.......X.XX", -1, sorted(fill), "party clap, rolling in"),
-            hit("crash", "X...............", -9, ones, "party crash"), hit("impact", "X...............", -10, ones, "party impact"),
-            hit("tom", "..........X.xXXX", -6, sorted(fill), "party fill")]
-    out += [hit(x, p, db, plain, f"party {x}", pan=0.12) for x, p, db in look.top] + [hit(x, p, db, later, f"party {x}, later", pan=-0.25) for x, p, db in look.later]
-    for (sound, pattern, notes, octave, length), name in ((look.bass, "party bass"), (look.stab, "party stab")):
-        out += [hit(sound, pattern, 0, plain, name, notes=notes, octave=octave, length=length),
-                hit(sound, pattern[:8] + "." * 8, 0, sorted(fill), name + ", stepping out", notes=notes, octave=octave, length=length)]
+    fill = sorted(fill)
+    end = [b for b in plain if len(drops) > 1 and b >= drops[-1].start]  # the last drop: same party, more people
+    first = [b for b in plain if b not in end]
+    hit = lambda sound, pattern, db, bars, name, **k: Layer(sound, pattern, gain_db=db, bars=list(bars), name=name, follow_energy=False, **k)  # noqa: E731
+    (kick, kicks), (clap, claps) = look.kick, look.clap
+    out += [hit(kick, kicks, 0, plain, "drop kick"), hit(kick, kicks[:8] + "........", 0, fill, "drop kick, stepping out"),
+            hit(clap, claps, -1, plain, "drop clap"), hit(clap, claps[:13] + "x" + "XX", -4, fill, "drop clap, rolling in"),
+            hit("crash", "X...............", -6, ones, "drop crash"), hit("impact", "X...............", -4, ones, "drop impact"),
+            hit("tom", "..........X.xXXX", -9, fill, "drop fill")]
+    out += [hit(x, p, db, plain, f"drop {x}", pan=0.12) for x, p, db in look.top] + [hit(x, p, db, later, f"drop {x}, later", pan=-0.25) for x, p, db in look.later]
+    if cast and cast.drums[0] not in {x for x, _, _ in look.later}:
+        out.append(hit(cast.drums[0], cast.drums[1], -12, later, f"drop {cast.drums[0]}", pan=0.3))
+    stab = look.stabs[take % len(look.stabs)]
+    for (sound, pattern, notes, octave, length), name in ((look.bass, "drop bass"), (stab, "drop stab")):
+        turned = pattern + pattern[8:] + pattern[:8] if name == "drop bass" else pattern  # in the last drop every other bar answers the one before
+        for pat, bars, more in ((pattern, first, ""), (turned, end, ", last"), (pattern[:8] + "." * 8, fill, ", stepping out")):
+            out.append(hit(sound, pat, 0, bars, name + more, notes=notes, octave=octave, length=length))
+    sound, pattern, notes, octave, length = stab
+    out.append(hit(sound, pattern, -7, [b for b in end if b - drops[-1].start >= PHRASE], "last drop's stab", notes=notes, octave=octave + 1, length=length, pan=-0.2))
     return [l for l in out if l.bars is None or l.bars]
 
 
@@ -922,7 +949,7 @@ def _club_parts(layers: list[Layer], sections: list[Section], extra: list[Layer]
             out += _introduce(palette, sections)
     out = dress(out, sections, palette, flow.riff)
     if genre in PARTY:
-        out = party(out, sections, PARTIES[PARTY[genre]])
+        out = party(out, sections, PARTY[genre], palette.cast, palette.band(genre))
     ring = [s.start for s in sections if s.kind == "ring"]  # one last chord, left to fade
     closing = palette.kit.ring if palette.kit else "warmpiano" if style == "tropical" else "piano"
     out += [Layer(closing, "X...............", notes="C", octave=3, gain_db=-9, length=30, bars=ring, follow_energy=False, name="last chord"),
@@ -1761,6 +1788,8 @@ def _flow(mix: np.ndarray, sections: list[Section], bars: list[np.ndarray], sr: 
         line = np.linspace(first, last, s.end - s.start)
         if s.kind == "build":
             line[-1] = BREATH
+        if s.kind == "drop":  # half a step back before every new eight bars, so that they land
+            line[PHRASE - 1 : -1 : PHRASE] -= 3.0
         here = now[s.start : s.end]
         need = top + line - here
         typical = float(np.median(need))
@@ -1773,6 +1802,8 @@ def _flow(mix: np.ndarray, sections: list[Section], bars: list[np.ndarray], sr: 
         eased = np.minimum(eased, np.maximum(need, eased - 6))  # what sticks out is turned down in full
         if s.kind == "build":
             eased[-1] = need[-1]
+        if s.kind == "drop":  # the ones are not to give any of it back
+            eased = need
         move[s.start : s.end] = np.clip(eased, -12, 14)
     if sections[-1].end < len(bars):
         move[sections[-1].end :] = move[sections[-1].end - 1]
@@ -1915,8 +1946,10 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     fxl = [l for l in parts if l.sound in ("riser", "uplifter", "impact")]
     effects = render_layers(fxl, a, sr, n)[0] if fxl else None
     hook = (play_tropical(form, melody, a, sr, n, palette) if g.form == "tropical" else play_hook(form, melody, a, sr, n, g.form, palette, g.name)) if club else None
-    if club and g.name in PARTY:  # she is the tune
-        hook = None
+    if club and g.name in PARTY and hook is not None:  # she is the tune; a synth only takes over in a drop nobody sings in
+        silent = [s for s in form.sections if s.kind == "drop" and not any(form.sung[s.start : s.end])]
+        alone = np.isin(np.arange(len(a.bars())), [b for s in silent for b in range(s.start, s.end)]).astype(float)
+        hook = hook * _bar_curve(alone, a.bars(), sr, n, 0.0, ramp=0.02)
     if hook is not None and not hook.any():
         hook = None
     big = club and g.form != "tropical"
@@ -1982,7 +2015,7 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     vocal = vocal * (10 ** ((ref - v_db) / 20) if has_vocal else 1.0)
     target = dict(zip(("drums", "bass", "music"), BALANCE.get(g.category, (-4.0, -6.0, -7.0))))
     if big:  # the kick is the loudest thing in the room (measured); what comes next is the style's choice
-        target.update(zip(("drums", "bass", "music"), PARTIES[PARTY[g.name]].loud if g.name in PARTY else np.add(drop.loud[:3], BEAT_FIRST[:3])))
+        target.update(zip(("drums", "bass", "music"), PARTY[g.name].loud if g.name in PARTY else np.add(drop.loud[:3], BEAT_FIRST[:3])))
     if big:
         for r in buses:
             if r == "music":  # the kick and bass own the bottom; the chords keep their body
@@ -2037,6 +2070,9 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
                 buses[r] = fx.sidechain(buses[r], sr, kicks, depth=depth, **pump)
         if hook is not None:
             hook = fx.sidechain(hook, sr, kicks, depth=(0.85 if big else 0.6) * depth, **pump)  # the swell back after each kick is half of what makes a drop move
+    if club and g.name in PARTY and len(kicks):  # each kick shoves the voice aside for a sixteenth: the crack is heard, the words lose nothing
+        inside = [(bars[s.start][0] - 0.01, bars[s.end - 1][-1]) for s in sections if s.kind == "drop"]
+        vocal = fx.sidechain(vocal, sr, np.array([t for t in kicks if any(p <= t < q for p, q in inside)]), depth=0.45, release=0.09, shape=1.0)
     throws = [bars[s.end - 1][-1] for s, nxt in zip(sections, sections[1:])
               if form and form.sung[s.end - 1] and (nxt.kind == "drop" or not form.sung[nxt.start])]
     vocal = vocal + _vocal_space(vocal, sr, a, (1 - closeness) * (1 + 1.5 * min(0.4, g.reverb)), throws)

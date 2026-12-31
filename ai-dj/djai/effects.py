@@ -363,6 +363,10 @@ CLUB_BANDS = (30, 60, 120, 250, 500, 1000, 2000, 4000, 8000, 14000)
 CLUB_TONE = (-5.8, -7.3, -10.7, -10.9, -10.4, -12.4, -14.1, -16.1, -18.2)
 
 
+# What a drop you feel is made of (between the two hardest remixes measured): the floor carries it, the middle stays clear.
+PARTY_TONE = (-3.2, -5.6, -12.5, -13.0, -13.0, -13.5, -15.0, -15.0, -16.0)
+
+
 def band_levels(y: np.ndarray, sr: int) -> np.ndarray:
     """Level of every CLUB_BANDS band against the whole, in dB, for the mono sum."""
     f, p = signal.welch(y.mean(axis=0) if y.ndim > 1 else y, sr, nperseg=8192)
@@ -370,9 +374,10 @@ def band_levels(y: np.ndarray, sr: int) -> np.ndarray:
     return np.array([10 * np.log10(p[(f >= a) & (f < b)].sum() / total + 1e-9) for a, b in zip(CLUB_BANDS, CLUB_BANDS[1:])])
 
 
-def match_tone(y: np.ndarray, sr: int, part: np.ndarray, strength: float = 0.75, most: float = 4.0) -> tuple[np.ndarray, np.ndarray]:
+def match_tone(y: np.ndarray, sr: int, part: np.ndarray, strength: float = 0.75, most: float = 4.0,
+               tone: tuple[float, ...] = CLUB_TONE) -> tuple[np.ndarray, np.ndarray]:
     """Lean y towards the tone of professional drops, judged on `part` (its drops). Returns (audio, dB per band)."""
-    want, moves = np.array(CLUB_TONE), np.zeros(len(CLUB_TONE))
+    want, moves = np.array(tone), np.zeros(len(tone))
     centres = np.sqrt(np.array(CLUB_BANDS[:-1]) * np.array(CLUB_BANDS[1:]))
     start = band_levels(part, sr)
     f, p = signal.welch(part.mean(axis=0), sr, nperseg=8192)

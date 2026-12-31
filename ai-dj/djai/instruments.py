@@ -98,6 +98,17 @@ def clubkick(sr, freqs, dur):
     return (np.tanh(2.0 * body) * 0.95 + click).astype(np.float32)
 
 
+def partykick(sr, freqs, dur):
+    """The kick of a big drop: a crack you hear on a phone, a punch in the chest, then a driven tail that carries the floor."""
+    n = int(0.40 * sr)
+    t = np.arange(n) / sr
+    f = 50 + 45 * np.exp(-t * 16) + 230 * np.exp(-t * 55) + 1500 * np.exp(-t * 300)
+    body = np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t * 4.8) * np.clip((0.39 - t) / 0.12, 0, 1)
+    crack = _filt(_noise(n, 51), sr, "bandpass", (1800, 9000)) * np.exp(-t * 130) * 1.1
+    knock = np.sin(2 * np.pi * np.cumsum(420 + 900 * np.exp(-t * 180)) / sr) * np.exp(-t * 75) * 0.7
+    return (np.tanh(3.0 * body) * 0.9 + crack + knock).astype(np.float32)
+
+
 def kick808(sr, freqs, dur):
     """Long tuned 808 sub-kick: glides into the bar's root note."""
     root = freqs[0] if freqs else 50.0
@@ -702,7 +713,7 @@ SAMPLED = {"piano", "rhodes", "vibes", "marimba", "kalimba", "steelpan", "accord
 
 
 VOICES = {
-    "kick": kick, "clubkick": clubkick, "kick808": kick808, "hardkick": hardkick, "snare": snare, "clap": clap, "bigclap": bigclap, "rim": rim, "snap": snap,
+    "kick": kick, "clubkick": clubkick, "partykick": partykick, "kick808": kick808, "hardkick": hardkick, "snare": snare, "clap": clap, "bigclap": bigclap, "rim": rim, "snap": snap,
     "hat": hat, "openhat": openhat, "ride": ride, "shaker": shaker, "tambourine": tambourine, "crash": crash,
     "cowbell": cowbell, "conga": conga, "clave": clave, "snareroll": snareroll, "riser": riser, "uplifter": uplifter, "impact": impact,
     "bass": bass_saw, "donk": donk, "sub": sub, "upright": upright, "reese": reese, "reversebass": reversebass, "wobble": wobble, "logdrum": logdrum,
@@ -714,13 +725,13 @@ VOICES = {
     "horn": horn, "trumpet": trumpet, "orchhit": orchhit, "hoover": hoover, "acid": acid, "stab": stab, "growl": growl, "talk": talk, "sax": sax, "harmonica": harmonica,
     "slide": slide, "funk": funk, "whistle": whistle, "organbass": organbass, "tom": tom, "zap": zap, "bongo": bongo, "timbale": timbale, "agogo": agogo,
 }
-DRUMS = {"kick", "clubkick", "ride", "hardkick", "snare", "clap", "bigclap", "snap", "rim", "hat", "openhat", "shaker", "tambourine", "crash",
+DRUMS = {"kick", "clubkick", "partykick", "ride", "hardkick", "snare", "clap", "bigclap", "snap", "rim", "hat", "openhat", "shaker", "tambourine", "crash",
          "cowbell", "conga", "clave", "tom", "zap", "bongo", "timbale", "agogo", "snareroll", "riser", "impact"}
 BASS = {"bass", "donk", "sub", "upright", "organbass", "reese", "reversebass", "wobble", "logdrum", "kick808"}
 
 # How instruments are grouped in menus
 CATEGORIES = {
-    "Drums & percussion": ["kick", "clubkick", "kick808", "hardkick", "snare", "clap", "bigclap", "snap", "rim", "hat", "openhat", "ride", "shaker",
+    "Drums & percussion": ["kick", "clubkick", "partykick", "kick808", "hardkick", "snare", "clap", "bigclap", "snap", "rim", "hat", "openhat", "ride", "shaker",
                            "tambourine", "crash", "cowbell", "conga", "bongo", "timbale", "agogo", "clave", "tom"],
     "Bass": ["bass", "donk", "sub", "upright", "organbass", "reese", "reversebass", "wobble", "logdrum"],
     "Guitars & strings": ["strum", "guitar", "power", "funk", "slide", "pluck", "banjo", "sitar", "fiddle", "strings"],
@@ -734,7 +745,7 @@ CATEGORIES = {
 
 # What a newly added instrument plays until you edit it: (pattern, notes, octave, note length in 16ths)
 DEFAULT_PARTS = {
-    "clubkick": ("X...X...X...X...", "R", 2, 1), "ride": ("x.x.x.x.x.x.x.x.", "R", 2, 1),
+    "clubkick": ("X...X...X...X...", "R", 2, 1), "partykick": ("X...X...X...X...", "R", 2, 1), "ride": ("x.x.x.x.x.x.x.x.", "R", 2, 1),
     "anthem": ("X..X..X..X..X.X.", "A", 4, 2), "uplifter": ("x" + "." * 63, "R", 3, 64),
     "kick": ("X...X...X...X...", "R", 2, 1), "kick808": ("X.........X.....", "R", 1, 6), "hardkick": ("X...X...X...X...", "R", 2, 1),
     "snare": ("....X.......X...", "R", 2, 1), "clap": ("....X.......X...", "R", 2, 1), "bigclap": ("....X.......X...", "R", 2, 1), "rim": ("....x.......x...", "R", 2, 1),
