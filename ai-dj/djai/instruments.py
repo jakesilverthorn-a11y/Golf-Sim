@@ -130,6 +130,33 @@ def clap(sr, freqs, dur):
     return (_filt(_noise(n, 9), sr, "bandpass", (900, 5000)) * env).astype(np.float32)
 
 
+def bigclap(sr, freqs, dur):
+    """The clap of a club record: hands, a snare's body and a bright room, all on one hit you feel in the chest."""
+    n = int(0.32 * sr)
+    t = np.arange(n) / sr
+    env = np.zeros(n)
+    for off, g in ((0.0, 0.8), (0.009, 0.7), (0.019, 1.0)):
+        i = int(off * sr)
+        env[i:] += np.exp(-t[: n - i] * 110) * g
+    hands = _filt(_noise(n, 41), sr, "bandpass", (1100, 7000)) * env * 1.5
+    room = _filt(_noise(n, 42), sr, "bandpass", (1800, 11000)) * np.exp(-t * 17) * np.minimum(1, t / 0.012) * 0.55
+    body = np.sin(2 * np.pi * np.cumsum(195 + 60 * np.exp(-t * 60)) / sr) * np.exp(-t * 32) * 0.55
+    return (np.tanh(1.6 * (hands + room + body)) * _env(n, sr, 0.001, 1.0, 1.0, 0.03)).astype(np.float32)
+
+
+def donk(sr, freqs, dur):
+    """The bouncing bass of slap house: a knock on the front, a hollow note that closes at once, a round floor under it."""
+    n = int(max(dur, 0.14) * sr)
+    t = np.arange(n) / sr
+    f = freqs[0]
+    knock = 1 + 0.5 * np.exp(-t * 90)
+    ph = 2 * np.pi * np.cumsum(f * knock) / sr
+    wood = np.sin(2 * ph + (4.5 * np.exp(-t * 26) + 0.5) * np.sin(2 * ph)) * np.exp(-t * 9)
+    buzz = _swept(f, n, sr, _low(lambda u: 180 + 2600 * np.exp(-u * 30), 1.2), knock, (-0.06, 0.06), odd=0.35)
+    x = np.tanh(1.7 * (0.9 * np.sin(ph) + 0.6 * wood + 0.7 * buzz))
+    return (x * _env(n, sr, 0.002, 0.3, 0.45, 0.03)).astype(np.float32)
+
+
 def snap(sr, freqs, dur):
     """Finger snap: a short woody click with a small room behind it."""
     n = int(0.25 * sr)
@@ -675,10 +702,10 @@ SAMPLED = {"piano", "rhodes", "vibes", "marimba", "kalimba", "steelpan", "accord
 
 
 VOICES = {
-    "kick": kick, "clubkick": clubkick, "kick808": kick808, "hardkick": hardkick, "snare": snare, "clap": clap, "rim": rim, "snap": snap,
+    "kick": kick, "clubkick": clubkick, "kick808": kick808, "hardkick": hardkick, "snare": snare, "clap": clap, "bigclap": bigclap, "rim": rim, "snap": snap,
     "hat": hat, "openhat": openhat, "ride": ride, "shaker": shaker, "tambourine": tambourine, "crash": crash,
     "cowbell": cowbell, "conga": conga, "clave": clave, "snareroll": snareroll, "riser": riser, "uplifter": uplifter, "impact": impact,
-    "bass": bass_saw, "sub": sub, "upright": upright, "reese": reese, "reversebass": reversebass, "wobble": wobble, "logdrum": logdrum,
+    "bass": bass_saw, "donk": donk, "sub": sub, "upright": upright, "reese": reese, "reversebass": reversebass, "wobble": wobble, "logdrum": logdrum,
     "pluck": pluck, "banjo": banjo, "strum": strum, "guitar": guitar, "power": power, "sitar": sitar,
     "supersaw": supersaw, "anthem": anthem, "softlead": softlead, "pad": pad, "strings": strings, "choir": choir, "brass": brass,
     "piano": piano, "warmpiano": warmpiano, "rhodes": rhodes, "organ": organ, "accordion": accordion,
@@ -687,15 +714,15 @@ VOICES = {
     "horn": horn, "trumpet": trumpet, "orchhit": orchhit, "hoover": hoover, "acid": acid, "stab": stab, "growl": growl, "talk": talk, "sax": sax, "harmonica": harmonica,
     "slide": slide, "funk": funk, "whistle": whistle, "organbass": organbass, "tom": tom, "zap": zap, "bongo": bongo, "timbale": timbale, "agogo": agogo,
 }
-DRUMS = {"kick", "clubkick", "ride", "hardkick", "snare", "clap", "snap", "rim", "hat", "openhat", "shaker", "tambourine", "crash",
+DRUMS = {"kick", "clubkick", "ride", "hardkick", "snare", "clap", "bigclap", "snap", "rim", "hat", "openhat", "shaker", "tambourine", "crash",
          "cowbell", "conga", "clave", "tom", "zap", "bongo", "timbale", "agogo", "snareroll", "riser", "impact"}
-BASS = {"bass", "sub", "upright", "organbass", "reese", "reversebass", "wobble", "logdrum", "kick808"}
+BASS = {"bass", "donk", "sub", "upright", "organbass", "reese", "reversebass", "wobble", "logdrum", "kick808"}
 
 # How instruments are grouped in menus
 CATEGORIES = {
-    "Drums & percussion": ["kick", "clubkick", "kick808", "hardkick", "snare", "clap", "snap", "rim", "hat", "openhat", "ride", "shaker",
+    "Drums & percussion": ["kick", "clubkick", "kick808", "hardkick", "snare", "clap", "bigclap", "snap", "rim", "hat", "openhat", "ride", "shaker",
                            "tambourine", "crash", "cowbell", "conga", "bongo", "timbale", "agogo", "clave", "tom"],
-    "Bass": ["bass", "sub", "upright", "organbass", "reese", "reversebass", "wobble", "logdrum"],
+    "Bass": ["bass", "donk", "sub", "upright", "organbass", "reese", "reversebass", "wobble", "logdrum"],
     "Guitars & strings": ["strum", "guitar", "power", "funk", "slide", "pluck", "banjo", "sitar", "fiddle", "strings"],
     "Keys": ["piano", "warmpiano", "rhodes", "organ", "accordion"],
     "Synths": ["supersaw", "anthem", "softlead", "pad", "lead", "stab", "orchhit", "hoover", "acid", "growl", "talk", "chip"],
@@ -710,7 +737,7 @@ DEFAULT_PARTS = {
     "clubkick": ("X...X...X...X...", "R", 2, 1), "ride": ("x.x.x.x.x.x.x.x.", "R", 2, 1),
     "anthem": ("X..X..X..X..X.X.", "A", 4, 2), "uplifter": ("x" + "." * 63, "R", 3, 64),
     "kick": ("X...X...X...X...", "R", 2, 1), "kick808": ("X.........X.....", "R", 1, 6), "hardkick": ("X...X...X...X...", "R", 2, 1),
-    "snare": ("....X.......X...", "R", 2, 1), "clap": ("....X.......X...", "R", 2, 1), "rim": ("....x.......x...", "R", 2, 1),
+    "snare": ("....X.......X...", "R", 2, 1), "clap": ("....X.......X...", "R", 2, 1), "bigclap": ("....X.......X...", "R", 2, 1), "rim": ("....x.......x...", "R", 2, 1),
     "snap": ("....X.......X...", "R", 2, 1), "warmpiano": ("x.......x.......", "C", 3, 8), "panflute": ("x...x...x...x...", "A", 4, 3),
     "hat": ("x.x.x.x.x.x.x.x.", "R", 2, 1), "openhat": ("..x...x...x...x.", "R", 2, 1), "shaker": ("xxxxxxxxxxxxxxxx", "R", 2, 1),
     "tambourine": ("x.x.x.x.x.x.x.x.", "R", 2, 1), "crash": ("X" + "." * 63, "R", 2, 1), "cowbell": ("x..x..x...x..x..", "R", 2, 1),
@@ -730,7 +757,7 @@ DEFAULT_PARTS = {
     "horn": ("X.....X.....X...", "C", 3, 2), "hoover": ("X.....x...x.....", "R", 4, 3), "acid": ("x.xxx.xx.xx.x.xx", "RR8R5R8", 3, 1),
     "stab": ("..X..X....X..X..", "C", 4, 1), "growl": ("X..x..X...x.x...", "R", 2, 2), "talk": ("x..x..x...x.x...", "A", 4, 2.5),
     "sax": ("x..x..x...x.x...", "A", 4, 2.5), "trumpet": ("x..x..x...x.x...", "A", 4, 2), "orchhit": ("X.......x..x....", "R", 3, 3), "harmonica": ("x...x.x...x.x...", "A", 4, 3), "slide": ("x.......x.x.....", "A", 4, 5),
-    "funk": ("..x.x..x..x.x..x", "C", 3, 1), "whistle": ("x..x..x...x.x...", "A", 5, 2.5), "organbass": ("..X..X.X..X..X.X", "RR8R", 1, 1.2),
+    "funk": ("..x.x..x..x.x..x", "C", 3, 1), "whistle": ("x..x..x...x.x...", "A", 5, 2.5), "organbass": ("..X..X.X..X..X.X", "RR8R", 1, 1.2), "donk": ("..X..X.X..X..XX.", "RR8R", 1, 1.4),
     "tom": ("............x.xx", "R", 2, 1), "zap": ("X" + "." * 63, "R", 2, 1), "bongo": ("x.xxx.xxx.xxx.xx", "R", 2, 1), "timbale": ("..x..x.xx..x.xx.", "R", 2, 1),
     "agogo": ("x..x..x...x.x...", "R", 2, 1),
 }
@@ -847,7 +874,7 @@ def bar_energy(y: np.ndarray, sr: int, analysis: Analysis) -> np.ndarray:
 LOWEST_BASS = 41.0  # Hz (low E). Lower roots vanish on most speakers, so they play an octave up
 WIDE = {"trumpet", "fiddle", "vibes", "marimba", "kalimba", "banjo", "accordion", "horn", "hoover", "stab", "talk", "sax", "harmonica", "slide", "funk", "supersaw", "anthem", "softlead", "pad", "strings", "choir", "pluck", "lead", "organ", "brass", "rhodes", "piano", "warmpiano",
         "strum", "guitar", "power"}  # rhythm guitars are recorded twice, one for each ear
-AIRY = {"hat": 0.7, "openhat": 0.8, "ride": 0.8, "crash": 0.9, "shaker": 0.8, "tambourine": 0.8, "clap": 0.5}  # cymbals fill the room; in one spot they leave the top of a mix mono
+AIRY = {"hat": 0.7, "openhat": 0.8, "ride": 0.8, "crash": 0.9, "shaker": 0.8, "tambourine": 0.8, "clap": 0.5, "bigclap": 0.4}  # cymbals fill the room; in one spot they leave the top of a mix mono
 
 
 @lru_cache(maxsize=64)

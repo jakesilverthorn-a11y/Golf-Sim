@@ -796,6 +796,45 @@ def crowd_drop(parts: list[Layer], sections: list[Section], drop: Drop = DROPS["
     return out
 
 
+@dataclass(frozen=True)
+class Party:
+    """A drop with four things in it: a beat, one bass that bounces, one short stab, and her. Parts are (sound, pattern, notes, octave, length)."""
+    bass: tuple
+    stab: tuple
+    top: tuple = (("openhat", "..X...X...X...X.", -5), ("hat", "x.xxx.xxx.xxx.xx", -15))  # sound, pattern, dB
+    later: tuple = (("shaker", "x-xxx-xxx-xxx-xx", -13),)  # what joins after eight bars
+    loud: tuple[float, float, float] = (5.0, 3.0, -6.0)  # drums, bass, stab: dB against the voice
+
+
+PARTIES = {
+    "bounce": Party(("donk", "..X..X.X..X..XX.", "RR8RR8", 1, 1.3), ("stab", "......X......X..", "C", 4, 1.0), later=(("shaker", "x-xxx-xxx-xxx-xx", -13), ("conga", "..x....x..x.x...", -12))),
+    "festival": Party(("bass", "..XX..XX..XX..XX", "R", 1, 0.9), ("supersaw", "X..X..X...X.X...", "C", 4, 0.8), later=(("ride", "x.x.x.x.x.x.x.x.", -9),), loud=(5.5, 2.5, -4.5)),
+    "club": Party(("organbass", "..X...X...X..XX.", "RRR8", 1, 1.3), ("piano", "X..X..X...X.X...", "C", 4, 1.2), later=(("tambourine", "..x...x...x...x.", -11), ("conga", "..x....x..x.x...", -11)), loud=(5.0, 3.0, -4.0)),
+}
+PARTY: dict[str, str] = {}  # which style drops into which
+
+
+def party(parts: list[Layer], sections: list[Section], look: Party) -> list[Layer]:
+    """Clear the drops and put a party in them. The user: "too much instruments and not enough beat"."""
+    drops = [s for s in sections if s.kind == "drop"]
+    inside = {b for s in drops for b in range(s.start, s.end)}
+    out = [replace(l, bars=[b for b in l.bars or [] if b not in inside]) if l.bars is not None else l for l in parts]
+    fill = {b for s in drops for b in range(s.start + PHRASE - 1, s.end, PHRASE)}
+    plain, later = sorted(inside - fill), sorted(b for s in drops for b in range(s.start, s.end) if b - s.start >= PHRASE and b not in fill or s is drops[-1] and b not in fill)
+    ones = sorted({b for s in drops for b in range(s.start, s.end, PHRASE)})
+    q = dict(follow_energy=False)
+    hit = lambda sound, pattern, db, bars, name, **k: Layer(sound, pattern, gain_db=db, bars=list(bars), name=name, **{**q, **k})  # noqa: E731
+    out += [hit("clubkick", "X...X...X...X...", 0, plain, "party kick"), hit("clubkick", "X...X...X.......", 0, sorted(fill), "party kick, stepping out"),
+            hit("bigclap", "....X.......X...", -1, plain, "party clap"), hit("bigclap", "....X.......X.XX", -1, sorted(fill), "party clap, rolling in"),
+            hit("crash", "X...............", -9, ones, "party crash"), hit("impact", "X...............", -10, ones, "party impact"),
+            hit("tom", "..........X.xXXX", -6, sorted(fill), "party fill")]
+    out += [hit(x, p, db, plain, f"party {x}", pan=0.12) for x, p, db in look.top] + [hit(x, p, db, later, f"party {x}, later", pan=-0.25) for x, p, db in look.later]
+    for (sound, pattern, notes, octave, length), name in ((look.bass, "party bass"), (look.stab, "party stab")):
+        out += [hit(sound, pattern, 0, plain, name, notes=notes, octave=octave, length=length),
+                hit(sound, pattern[:8] + "." * 8, 0, sorted(fill), name + ", stepping out", notes=notes, octave=octave, length=length)]
+    return [l for l in out if l.bars is None or l.bars]
+
+
 def _replies(cast: Cast, drop: Drop, drops: list[Section], stop: set[int], turns: set[int], quiet: dict, even, together: bool = False) -> list[Layer]:
     """The rest of the band: somebody who answers the tune where it leaves room, percussion that joins after
     eight bars, and a fill into every new eight."""
@@ -882,6 +921,8 @@ def _club_parts(layers: list[Layer], sections: list[Section], extra: list[Layer]
         if palette.guest and palette.made:
             out += _introduce(palette, sections)
     out = dress(out, sections, palette, flow.riff)
+    if genre in PARTY:
+        out = party(out, sections, PARTIES[PARTY[genre]])
     ring = [s.start for s in sections if s.kind == "ring"]  # one last chord, left to fade
     closing = palette.kit.ring if palette.kit else "warmpiano" if style == "tropical" else "piano"
     out += [Layer(closing, "X...............", notes="C", octave=3, gain_db=-9, length=30, bars=ring, follow_energy=False, name="last chord"),
@@ -1874,6 +1915,8 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     fxl = [l for l in parts if l.sound in ("riser", "uplifter", "impact")]
     effects = render_layers(fxl, a, sr, n)[0] if fxl else None
     hook = (play_tropical(form, melody, a, sr, n, palette) if g.form == "tropical" else play_hook(form, melody, a, sr, n, g.form, palette, g.name)) if club else None
+    if club and g.name in PARTY:  # she is the tune
+        hook = None
     if hook is not None and not hook.any():
         hook = None
     big = club and g.form != "tropical"
@@ -1939,7 +1982,7 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     vocal = vocal * (10 ** ((ref - v_db) / 20) if has_vocal else 1.0)
     target = dict(zip(("drums", "bass", "music"), BALANCE.get(g.category, (-4.0, -6.0, -7.0))))
     if big:  # the kick is the loudest thing in the room (measured); what comes next is the style's choice
-        target.update(zip(("drums", "bass", "music"), np.add(drop.loud[:3], BEAT_FIRST[:3])))
+        target.update(zip(("drums", "bass", "music"), PARTIES[PARTY[g.name]].loud if g.name in PARTY else np.add(drop.loud[:3], BEAT_FIRST[:3])))
     if big:
         for r in buses:
             if r == "music":  # the kick and bass own the bottom; the chords keep their body
