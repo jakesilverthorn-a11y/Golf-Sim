@@ -809,6 +809,7 @@ class Party:
     top: tuple = (("openhat", "..X...X...X...X.", -5), ("hat", "x.xxx.xxx.xxx.xx", -15))  # sound, pattern, dB against the kick
     later: tuple = (("ride", "x.x.x.x.x.x.x.x.", -9),)  # joins after eight bars, and from the start of the last drop
     loud: tuple[float, float, float] = (12.0, 9.0, 0.0)  # drums, bass, stab: dB against the voice
+    bright: float = 0.0  # dB more (or less) air than PARTY_TONE
     growl: float = 0.35  # how much of the bass is buzz: a festival bass snarls, a house bass hums
 
 
@@ -818,19 +819,19 @@ OPEN, HATS = ("openhat", "..X...X...X...X.", -5), ("hat", "x.xxx.xxx.xxx.xx", -1
 _HIT = "X..X..X...X.X..."
 PARTY: dict[str, Party] = {
     # wide saws, air on top
-    "edm": Party(FLOOR, HANDS, ("bass", "..X-..X-..X-..Xx", "R", 1, 1.0), (("supersaw", _HIT, "C", 4, 0.9), ("anthem", _HIT, "C", 4, 0.8), ("supersaw", "X..X..X..X..X.X.", "C", 4, 0.9)), (OPEN, HATS), loud=(12.0, 9.0, 4.0), growl=0.6),
+    "edm": Party(FLOOR, HANDS, ("bass", "..X-..X-..X-..Xx", "R", 1, 1.0), (("supersaw", _HIT, "C", 4, 0.9), ("anthem", _HIT, "C", 4, 0.8), ("supersaw", "X..X..X..X..X.X.", "C", 4, 0.9)), (OPEN, HATS), loud=(12.5, 9.0, 3.0), growl=0.45, bright=2.0),
     # round and warm: piano, long bass notes, tambourine
-    "progressive_house": Party(("clubkick", "X...X...X...X..."), ("clap", "....X.......X..."), ("sub", "..X...X...X...X.", "R", 1, 1.8), (("piano", "X..X..X..X..X...", "C", 4, 2.0), ("guitar", "X..X..X..X..X...", "C", 3, 1.5), ("strings", "X.....X...X.....", "C", 4, 3.0)), (TAMB, HATS), (OPEN,), loud=(10.5, 8.0, 5.0), growl=0.15),
+    "progressive_house": Party(("clubkick", "X...X...X...X..."), ("clap", "....X.......X..."), ("sub", "..X...X...X...X.", "R", 1, 1.8), (("piano", "X..X..X..X..X...", "C", 4, 2.0), ("guitar", "X..X..X..X..X...", "C", 3, 1.5), ("strings", "X.....X...X.....", "C", 4, 3.0)), (TAMB, HATS), (OPEN,), loud=(10.5, 8.0, 5.0), growl=0.15, bright=-1.0),
     # stomp and pickin'
     "country_edm": Party(FLOOR, ("snare", "....X.......X..."), ("bass", "X.....X.X.....X.", "R5R5", 1, 1.6), (("banjo", "X.xX.xX.x.X.xXx.", "A", 4, 1.0), ("slide", "X.....X...X.....", "C", 4, 2.5), ("power", _HIT, "R", 2, 1.2)), (("tambourine", "x.x.x.x.x.x.x.x.", -9), ("rim", "..x...x...x...x.", -9)), (OPEN,), loud=(11.5, 8.5, 5.5)),
     # a club record: organ bass, piano, hands and congas all the way
-    "house": Party(("clubkick", "X...X...X...X..."), HANDS, ("organbass", "..X...X...X..XX.", "RRR8", 1, 1.3), (("piano", _HIT, "J", 4, 1.3), ("organ", "..X..X....X..X..", "J", 4, 1.0), ("stab", "..X..X....X..X..", "J", 4, 1.0)), (("openhat", "..X...X...X...X.", -3), SHAKE), (TAMB, CONGA), loud=(11.0, 9.0, 5.0), growl=0.12),
+    "house": Party(("clubkick", "X...X...X...X..."), HANDS, ("organbass", "..X...X...X..XX.", "RRR8", 1, 1.3), (("piano", _HIT, "J", 4, 1.3), ("organ", "..X..X....X..X..", "J", 4, 1.0), ("stab", "..X..X....X..X..", "J", 4, 1.0)), (("openhat", "..X...X...X...X.", -3), SHAKE), (TAMB, CONGA), loud=(11.0, 9.0, 5.0), growl=0.12, bright=-2.5),
     # dry and low: the bass is the tune
-    "tech_house": Party(FLOOR, ("clap", "....X.......X..."), ("donk", "..X..X.X..X..XX.", "RR8RR8", 1, 1.3), (("stab", "......X......X..", "C", 4, 1.0), ("horn", "......X......X..", "C", 3, 1.2), ("marimba", "..X..X.....X..X.", "A", 4, 1.0)), (("shaker", "x-xxx-xxx-xxx-xx", -8), ("rim", "...x..x...x..x..", -8)), (CONGA, OPEN), loud=(12.0, 10.5, 0.0)),
+    "tech_house": Party(FLOOR, ("clap", "....X.......X..."), ("donk", "..X..X.X..X..XX.", "RR8RR8", 1, 1.3), (("stab", "......X......X..", "C", 4, 1.0), ("horn", "......X......X..", "C", 3, 1.2), ("marimba", "..X..X.....X..X.", "A", 4, 1.0)), (("shaker", "x-xxx-xxx-xxx-xx", -8), ("rim", "...x..x...x..x..", -8)), (CONGA, OPEN), loud=(12.0, 10.5, 0.0), bright=-2.0),
     # dark and driving
-    "techno": Party(FLOOR, ("clap", "............X..."), ("reese", "..xX..xX..xX..xX", "R", 1, 0.9), (("stab", "...X..X.........", "C", 3, 1.0), ("hoover", "X.........X.....", "R", 3, 1.5), ("acid", "x.xxX.xx.xx.X.xx", "RR8R", 3, 1.0)), (("ride", "..x...x...x...x.", -6), ("hat", "xxxxxxxxxxxxxxxx", -14)), (SHAKE,), loud=(12.5, 9.5, 1.0)),
+    "techno": Party(FLOOR, ("clap", "............X..."), ("reese", "..xX..xX..xX..xX", "R", 1, 0.9), (("stab", "...X..X.........", "C", 3, 1.0), ("hoover", "X.........X.....", "R", 3, 1.5), ("acid", "x.xxX.xx.xx.X.xx", "RR8R", 3, 1.0)), (("ride", "..x...x...x...x.", -6), ("hat", "xxxxxxxxxxxxxxxx", -14)), (SHAKE,), loud=(12.5, 9.5, 1.0), bright=-1.5),
     # a rolling bass and glittering sixteenths
-    "trance": Party(FLOOR, ("clap", "....X.......X..."), ("bass", ".xXx.xXx.xXx.xXx", "R", 1, 0.8), (("pluck", "x.xxx.xxx.xxx.xx", "A", 5, 1.2), ("bell", "x.xxx.xxx.xxx.xx", "A", 5, 1.0), ("lead", "x.xxx.xxx.xxx.xx", "A", 4, 0.8)), (OPEN, ("ride", "x.x.x.x.x.x.x.x.", -10)), (SHAKE,), loud=(10.5, 7.5, 6.0)),
+    "trance": Party(FLOOR, ("clap", "....X.......X..."), ("bass", ".xXx.xXx.xXx.xXx", "R", 1, 0.8), (("pluck", "x.xxx.xxx.xxx.xx", "A", 5, 1.2), ("bell", "x.xxx.xxx.xxx.xx", "A", 5, 1.0), ("lead", "x.xxx.xxx.xxx.xx", "A", 4, 0.8)), (OPEN, ("ride", "x.x.x.x.x.x.x.x.", -10)), (SHAKE,), loud=(10.5, 7.5, 6.0), bright=2.5),
     "hardstyle": Party(("hardkick", "X...X...X...X..."), HANDS, ("reversebass", "..X...X...X...X.", "R", 1, 2.0), (("lead", "X.....X.....X...", "C", 4, 2.0), ("hoover", "X.....X.....X...", "R", 4, 2.0), ("supersaw", "X.....X.....X...", "C", 4, 2.0)), loud=(12.0, 9.0, 3.0)),
     "dubstep": Party(("partykick", "X.........X....."), ("bigclap", "........X......."), ("wobble", "X..X..X...X.X...", "RRR8R", 1, 1.8), (("supersaw", "X.............X.", "C", 4, 2.0), ("orchhit", "X.............X.", "R", 3, 2.0), ("growl", "......X.....X.X.", "RR8R", 2, 1.2)), (("hat", "x.x.x.x.x.x.xxxx", -12),), (("ride", "x...x...x...x...", -8),), loud=(12.0, 10.0, 2.0)),
     "dnb": Party(("partykick", "X.........X....."), ("bigclap", "....X.......X..."), ("reese", "X..X..X...X..X..", "RRR8R", 1, 1.8), (("piano", "X..X..X.........", "C", 4, 1.2), ("stab", "X..X..X.........", "C", 4, 1.0), ("strings", "X.......X.......", "C", 4, 4.0)), (("hat", "x.xXx.xXx.xXx.xX", -9), ("ride", "x.x.x.x.x.x.x.x.", -13)), (SHAKE,), loud=(12.0, 9.0, 3.0)),
@@ -2084,6 +2085,9 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
         m = fx.reverb(buses["music"], sr, size=1.8, mix=min(0.4, 0.1 + g.reverb * k))
         if g.delay:
             m = fx.delay(m, sr, 45.0 / a.bpm, mix=min(0.4, g.delay * k))
+        if club and g.name in PARTY:  # the stabs of a drop are dry: the gap after a hit is what you move to
+            here = _bar_curve(np.isin(np.arange(len(bars)), [b for s in sections if s.kind == "drop" for b in range(s.start, s.end)]).astype(float), bars, sr, n, 0.0, ramp=0.01)
+            m = m * (1 - here) + fx.reverb(buses["music"], sr, size=0.6, mix=0.07) * here
         buses["music"] = m
     vocal = vocal * 10 ** (1.5 / 20)
     if has_vocal and gains["vocals"] > 0:  # everything tonal makes room for the words, only while they last
@@ -2096,6 +2100,8 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     band = other + bass0
     if g.sidechain and len(kicks):
         depth = min(0.85, g.sidechain * intensity)
+        if club and g.name in PARTY:  # everything breathes with the kick, or it is just loud
+            depth = min(0.92, max(depth, 0.8) * min(1.0, intensity) + 0.05)
         pump = dict(release=0.62 * 60 / a.bpm, shape=1.4) if club and g.form == "tropical" else dict(release=0.55 * 60 / a.bpm, shape=1.0) if big else {}
         band = fx.sidechain(band, sr, kicks, depth=depth, **pump)
         for r in ("bass", "music"):

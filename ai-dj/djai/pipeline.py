@@ -547,7 +547,7 @@ def transform(y: np.ndarray, sr: int = SR, opts: TransformOptions | None = None,
         spans = [(int(bars[x.start][0] * sr), int(bars[x.end - 1][-1] * sr)) for x in drops]
         mix = fx.club_width(mix, sr, np.concatenate([mix[:, i:j] for i, j in spans], axis=1))
         mix, _ = fx.match_tone(mix, sr, np.concatenate([mix[:, i:j] for i, j in spans], axis=1), 0.4 if easy else 0.5 if g.name in remix.PARTY else 0.75,
-                               tone=fx.PARTY_TONE if g.name in remix.PARTY else fx.CLUB_TONE)
+                               tone=fx.party_tone(remix.PARTY[g.name].bright) if g.name in remix.PARTY else fx.CLUB_TONE)
 
     for name, amount in effects:
         if amount <= 0:

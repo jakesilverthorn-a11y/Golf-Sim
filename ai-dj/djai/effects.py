@@ -368,6 +368,11 @@ CLUB_TONE = (-5.8, -7.3, -10.7, -10.9, -10.4, -12.4, -14.1, -16.1, -18.2)
 PARTY_TONE = (-3.6, -5.8, -12.0, -11.5, -11.5, -12.0, -13.5, -14.0, -15.5)
 
 
+def party_tone(bright: float = 0.0) -> tuple[float, ...]:
+    """PARTY_TONE with that many dB more air: a house record is darker than a festival one."""
+    return tuple(x + bright * k for x, k in zip(PARTY_TONE, (0, 0, 0, 0, 0, 0.3, 0.7, 1.0, 1.0)))
+
+
 def band_levels(y: np.ndarray, sr: int) -> np.ndarray:
     """Level of every CLUB_BANDS band against the whole, in dB, for the mono sum."""
     f, p = signal.welch(y.mean(axis=0) if y.ndim > 1 else y, sr, nperseg=8192)
