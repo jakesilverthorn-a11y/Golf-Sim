@@ -92,21 +92,22 @@ def clubkick(sr, freqs, dur):
     """Festival kick: a hard knock on top, a fast pitch drop, and a short solid body that leaves room for the bass."""
     n = int(0.34 * sr)
     t = np.arange(n) / sr
-    f = 49 + 32 * np.exp(-t * 11) + 150 * np.exp(-t * 42) + 900 * np.exp(-t * 260)  # half its weight above 60 Hz: punch
+    f = 49 + 32 * np.exp(-t * 13) + 110 * np.exp(-t * 110) + 900 * np.exp(-t * 340)  # half its weight above 60 Hz: punch
     body = np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t * 7.0) * np.clip((0.33 - t) / 0.08, 0, 1)
     click = _filt(_noise(n, 12), sr, "bandpass", (2500, 9000)) * np.exp(-t * 190) * 0.45
-    return (np.tanh(2.0 * body) * 0.95 + click).astype(np.float32)
+    return (np.tanh(1.4 * body) * 1.05 + 1.2 * click).astype(np.float32)
 
 
 def partykick(sr, freqs, dur):
     """The kick of a big drop: a crack you hear on a phone, a punch in the chest, then a driven tail that carries the floor."""
     n = int(0.40 * sr)
     t = np.arange(n) / sr
-    f = 50 + 45 * np.exp(-t * 16) + 230 * np.exp(-t * 55) + 1500 * np.exp(-t * 300)
+    f = 50 + 35 * np.exp(-t * 24) + 160 * np.exp(-t * 120) + 1500 * np.exp(-t * 400)
     body = np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t * 4.8) * np.clip((0.39 - t) / 0.12, 0, 1)
-    crack = _filt(_noise(n, 51), sr, "bandpass", (1800, 9000)) * np.exp(-t * 130) * 1.1
-    knock = np.sin(2 * np.pi * np.cumsum(420 + 900 * np.exp(-t * 180)) / sr) * np.exp(-t * 75) * 0.7
-    return (np.tanh(3.0 * body) * 0.9 + crack + knock).astype(np.float32)
+    crack = _filt(_noise(n, 51), sr, "bandpass", (1800, 9000)) * np.exp(-t * 130) * 1.45
+    knock = np.sin(2 * np.pi * np.cumsum(420 + 900 * np.exp(-t * 180)) / sr) * np.exp(-t * 75) * 0.3
+    # between 150 Hz and 1 kHz a professional kick is 7 to 12 dB under its own bottom (seven sources); this one was 4 under, on top of the chords
+    return (np.tanh(1.3 * body) * 1.05 + crack + knock).astype(np.float32)
 
 
 def kick808(sr, freqs, dur):
@@ -876,6 +877,10 @@ def _chord_freqs(chord: Chord, octave: int, symbol: str, arp_index: int) -> tupl
     return (midi_to_hz(base + tones.get(symbol, 0)),)
 
 
+def _in_reach(layer: Layer, freqs: tuple[float, ...]) -> tuple[float, ...]:
+    return tuple(f * 2 for f in freqs) if layer.sound in BASS and freqs[0] < LOWEST_BASS else freqs
+
+
 def step_grid(bar: np.ndarray, swing: float = 0.0, shuffle: float = 0.0) -> np.ndarray:
     """16 step start-times for one bar given its 5 beat times.
 
@@ -974,21 +979,28 @@ def render_layers(layers: list[Layer], analysis: Analysis, sr: int, n_samples: i
                 start = int(max(0.0, t) * sr)
                 if start >= n_samples:
                     break
+                again = None
                 if layer.sound in DRUMS:
                     freqs: tuple[float, ...] = (float(hit_no),) if layer.sound in WALKING else ()
                     dur = step_dur * 4
                 else:
                     sym = layer.notes[hit_no % len(layer.notes)]
-                    freqs = _chord_freqs(chord, layer.octave, sym, hit_no)
-                    if layer.sound in BASS and freqs[0] < LOWEST_BASS:
-                        freqs = tuple(f * 2 for f in freqs)
+                    here = chord.at(si / 16)
                     dur = step_dur * layer.length
+                    if here.then and si + layer.length > 9:  # a long note under two chords is two notes
+                        again = _in_reach(layer, _chord_freqs(here.then, layer.octave, sym, hit_no)), step_dur * (si + layer.length - 8)
+                        dur = step_dur * (8 - si)
+                    freqs = _in_reach(layer, _chord_freqs(here, layer.octave, sym, hit_no))
                 hit_no += 1
                 vel = _VEL[ch] * (1 + rng.normal(0, 0.05 * humanize) if humanize else 1.0)
                 note = render_note(layer.sound, sr, freqs, dur)
                 end = min(n_samples, start + note.shape[1])
                 part[:, start:end] += vel * note[:, : end - start]
                 times.append(t)
+                if again:
+                    note, start = render_note(layer.sound, sr, *again), int(grid[8] * sr)
+                    end = min(n_samples, start + note.shape[1])
+                    part[:, start:end] += vel * note[:, : max(0, end - start)]
         angle = (layer.pan + 1) * np.pi / 4  # equal power: centre leaves the sound as it is
         mix += part * (np.array([[np.cos(angle)], [np.sin(angle)]], dtype=np.float32) * 2 ** 0.5 * 10 ** (layer.gain_db / 20))
         hits[layer.name] = np.array(times)

@@ -6,6 +6,7 @@ import pytest
 from djai.pipeline import choose_rate
 from djai import effects as fx
 from djai import genres, remix, warp
+from djai.instruments import Layer, render_layers
 from djai.analysis import Analysis, Chord, _bar_chords, beat_offset, smooth_beats
 
 SR = 44100
@@ -637,7 +638,9 @@ def test_drop_chords_suit_the_style_and_the_singer():
     got, new = remix.drop_chords(song, house, remix.DROPS["techno"], 0, "major")
     assert new and len({c.root for c in got}) == 1  # techno sits on one chord
     got, new = remix.drop_chords(song, [[]] * 16, remix.DROPS["trance"], 0, "major")
-    assert new and [c.name for c in got[:8]] == ["Am", "Am", "F", "F", "C", "C", "G", "G"]
+    assert not new and got == song  # nothing sung rubs against the song's own chords: they stay, in every style
+    rubbing = [[(0, 16, {"F": 64, "G": 60, "A": 65, "C": 65}[c.name[0]])] for c in song]  # all a semitone off
+    assert remix.drop_chords(song, rubbing, remix.DROPS["trance"], 0, "major")[1]
     kept, new = remix.drop_chords(song, house, remix.DROPS["edm"], 0, "major")
     assert not new and kept == song  # Gervais kept the song's chords, and so does EDM
     assert {c.seventh for c in remix.drop_chords(song, [[]] * 16, remix.DROPS["house"], 0, "major")[0]} == {10, 11}
@@ -652,6 +655,35 @@ def test_new_chords_never_rub_against_what_is_sung():
         assert remix._rub(got, sung) <= remix._rub(remix.own_loop(song), sung) + 0.08, name
     odd = [Chord(1, "maj"), Chord(6, "min")] * 8  # nothing like the key it was given: leave it alone
     assert not remix.drop_chords(odd, [[]] * 16, remix.DROPS["trance"], 0, "major")[1]
+
+
+def test_a_bar_can_have_two_chords():
+    """We Got History goes A minor to G inside the bar; with one chord a bar the first drop was "not aligned with the song"."""
+    two = Chord(9, "min", then=Chord(7, "maj"))
+    assert two.name == "Am/G" and two.at(0.25).name[:2] == "Am" and two.at(0.5).name == "G"
+    assert two.transposed(2).name == "Bm/A" and remix.own_loop([two, Chord(5, "maj")] * 8) == [two, Chord(5, "maj")] * 8
+    assert remix._rub([two], [[(0, 8, 60), (8, 8, 62)]]) == 0 < remix._rub([Chord(9, "min")], [[(0, 8, 60), (8, 8, 68)]])
+    line = remix.riff_line([[(0, 8, 69), (8, 8, 71)]] * 4, 0, "major", [two] * 4, (0, 4, 8, 12))
+    assert all(note % 12 in two.at(at / 16).triad for bar in line for at, _, note in bar)
+
+
+def test_a_long_note_changes_with_the_chord_in_the_middle_of_a_bar():
+    beats = np.arange(9) * 0.5
+    a = Analysis(bpm=120.0, beats=beats, downbeat=0, key_root=0, mode="major", chords=[Chord(9, "min", then=Chord(7, "maj")), Chord(5, "maj")], duration=4.0)
+    out = render_layers([Layer("sub", "X...............", notes="R", octave=3, length=15.5, follow_energy=False)], a, SR, 4 * SR)[0].mean(axis=0)
+    def pitch(p, q):
+        x = out[int(p * SR) : int(q * SR)]
+        return np.fft.rfftfreq(8 * len(x), 1 / SR)[np.argmax(np.abs(np.fft.rfft(x * np.hanning(len(x)), 8 * len(x))))]
+    for (p, q), note in (((0.1, 0.9), 57), ((1.1, 1.9), 55), ((2.2, 3.8), 53)):
+        assert abs(12 * np.log2(pitch(p, q) / 440) + 69 - note) < 0.4, (p, note)
+
+
+def test_the_songs_own_band_plays_the_riff_in_the_drop():
+    bars = [np.arange(5) * 0.5 + 2 * b for b in range(3)]
+    parts = [Layer("supersaw", "X..X............", bars=[1], name="drop stab"), Layer("supersaw", "X.......X.......", bars=[1], name="drop stab's held chord")]
+    curve = remix._chopped(parts, {1}, bars, 1000, 6000, 2.0, 0.5)
+    at = lambda b, step: curve[int((2 * b + (step + 0.5) / 8) * 1000)]  # noqa: E731
+    assert at(0, 5) == at(2, 5) == 1.0 and at(1, 0) == at(1, 3) == 2.0 and at(1, 6) == at(1, 12) == 1.0  # open on the riff's hits, half closed between
 
 
 def test_one_chord_heard_wrongly_does_not_trip_the_loop():
@@ -669,8 +701,8 @@ def test_the_last_drop_is_bigger_and_every_drop_grows():
         g = genres.get(name)
         parts = remix._club_parts(g.layers, secs, [], g.form, genre=name)
         at = lambda b: {l.name for l in parts if l.bars and b in l.bars}  # noqa: E731
-        tuned = lambda b: {l.name for l in parts if l.bars and b in l.bars and remix.role(l.sound) == "music"}  # noqa: E731
-        assert len(tuned(18)) <= (1 if name in remix.PARTY else 2) and len(tuned(26)) <= 3 and len(tuned(50)) <= 3, (name, tuned(18), tuned(26), tuned(50))  # beat and bass, not an orchestra
+        tuned = lambda b: {l.sound for l in parts if l.bars and b in l.bars and remix.role(l.sound) == "music"}  # noqa: E731
+        assert len(tuned(18)) <= (1 if name in remix.PARTY and name != "trance" else 2) and len(tuned(26)) <= 3 and len(tuned(50)) <= 3, (name, tuned(18), tuned(26), tuned(50))  # beat and bass, not an orchestra
         assert len(at(26)) > len(at(18)), name  # but something joins
         assert {n for n in at(58) if n.startswith("last drop's")} and not {n for n in at(18) if n.startswith("last drop's")}, name
 
@@ -700,7 +732,7 @@ def test_every_style_has_line_ups_that_differ_and_answer_back():
             told = [b for b in range(16, 39) if {n for n in at(b) if n.endswith("answer")}]
             assert remix.locks(remix.Palette().rhythm) and not told, (name, c.name)  # one riff, everybody on it
             if name in remix.PARTY:
-                assert len({l.sound for l in parts if l.bars and 18 in l.bars and remix.role(l.sound) == "music"}) <= 1, name
+                assert len({l.sound for l in parts if l.bars and 18 in l.bars and remix.role(l.sound) == "music"}) <= 1 + (name == "trance"), name  # trance: an arpeggio over long chords
                 assert any(f"drop {c.drums[0]}" in n for n in at(25)) and not any(f"drop {c.drums[0]}" in n for n in at(17)), name
                 assert "drop fill" in at(23), name
                 continue
@@ -850,7 +882,7 @@ def test_a_drop_is_a_beat_one_bass_one_stab_and_the_singer():
         parts = remix._club_parts(g.layers, secs, [], g.form, genre=name)
         at = lambda b, r: {l.sound for l in parts if l.bars and b in l.bars and remix.role(l.sound) == r}  # noqa: E731
         for b in (*range(16, 23), *range(24, 31)):
-            assert len(at(b, "bass")) == 1 and len(at(b, "music")) == 1 and at(b, "drums") & set(remix.KICKS), (name, b)
+            assert len(at(b, "bass")) == 1 and len(at(b, "music")) == 1 + (name == "trance") and at(b, "drums") & set(remix.KICKS), (name, b)
         what = lambda b: {(l.sound, l.pattern) for l in parts if b in l.bars and remix.role(l.sound) != "drums"}  # noqa: E731
         assert what(16) != what(20) and what(16) == what(18), name  # a question, held, and its answer
         mine = remix._club_parts(g.layers, secs, [], g.form, remix.Palette(main="banjo", front=True), name)
@@ -889,10 +921,11 @@ def _plan(**kw):
 
 
 def test_a_song_with_a_drop_of_its_own_keeps_it():
-    form, secs = _plan(plan="own drop", chants=[(35, 51), (74, 89)])  # as Clarity: chorus, then a crowd without words, then the chorus again
+    form, secs = _plan(plan="own drop", chants=[(35, 51), (90, 106)])  # as Clarity: chorus, then a crowd without words, then the chorus again
     drops = [x for x in secs if x[0] == "drop"]
-    assert drops[0][1][:16] == list(range(36, 52)) and drops[0][1][16:24] == list(range(52, 60)) and all(drops[0][2][:24])
-    assert drops[1][1][:16] == list(range(76, 92))  # moved onto the four-bar grid
+    assert drops[0][1][:16] == list(range(36, 52)) and drops[0][1][16:24] == list(range(28, 36)) and all(drops[0][2][:24])
+    assert drops[1][1][:16] == list(range(36, 52))  # the one that follows a chorus, not a later one over other singing
+    assert len(form.own) == 32 and all(36 <= form.order[b] < 52 for b in form.own)
     kinds = [x[0] for x in secs]
     assert kinds[:5] == ["intro", "verse", "lift", "build", "drop"]
     assert secs[2][1] + secs[3][1] == list(range(24, 36))  # the whole chorus leads up to it, its last line lands on the drop

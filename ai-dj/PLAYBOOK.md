@@ -117,6 +117,9 @@ Gaps: nothing solid was found on tropical drums. MusicTech, EDM.com, Billboard a
 8. Bars 8 to 3 before the drop: music above 150 Hz no lower than -14 dB, bass under 120 Hz no lower than -20.
 9. Words found for at least 80% of the singing (`research/deaf.py`).
 
+10. The drop has the song's chords, both of them where it changes in the middle of a bar, and a wordless drop comes from the bars right after the chorus, uncut.
+11. In sixteenths, a drop's music above 150 Hz falls 8 to 19 dB between its hits, no more; the kick has at least 6 dB less between 150 Hz and 1 kHz than under 100 Hz; the bass stays 2 to 10 dB under the kick.
+
 ## 7. How to repeat the measurements
 
 From any folder: `python research/sep.py song.mp3 NAME` takes a song apart once into `learn/`; the other scripts read that.

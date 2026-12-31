@@ -20,6 +20,7 @@ _MAJOR_TRIADS = [(0, "maj"), (2, "min"), (4, "min"), (5, "maj"), (7, "maj"), (9,
 _MINOR_TRIADS = [(0, "min"), (3, "maj"), (5, "min"), (7, "min"), (8, "maj"), (10, "maj"), (7, "maj")]
 
 ANALYSIS_SR = 22050
+HOLD = 0.10  # how sure the listener must be to hear a new chord in the middle of a bar
 
 
 @dataclass
@@ -27,13 +28,23 @@ class Chord:
     root: int  # pitch class 0-11
     quality: str  # "maj" | "min"
     seventh: int | None = None  # semitones above the root, for styles that play richer chords
+    then: "Chord | None" = None  # the chord of the second half of the bar, where it is another one
 
     @property
     def name(self) -> str:
-        return NOTE_NAMES[self.root] + ("m" if self.quality == "min" else "")
+        return NOTE_NAMES[self.root] + ("m" if self.quality == "min" else "") + (f"/{self.then.name}" if self.then else "")
+
+    @property
+    def triad(self) -> set[int]:
+        """Its three notes, as pitch classes."""
+        return {(self.root + o) % 12 for o in (0, 4 if self.quality == "maj" else 3, 7)}
+
+    def at(self, part: float) -> "Chord":
+        """The chord sounding at this point of the bar (0 to 1)."""
+        return self.then if self.then and part >= 0.5 else self
 
     def transposed(self, semitones: int) -> "Chord":
-        return Chord((self.root + semitones) % 12, self.quality, self.seventh)
+        return Chord((self.root + semitones) % 12, self.quality, self.seventh, self.then.transposed(semitones) if self.then else None)
 
 
 @dataclass
@@ -94,7 +105,7 @@ def _estimate_key(chroma: np.ndarray) -> tuple[int, str]:
 
 def _bar_chords(chroma: np.ndarray, frame_times: np.ndarray, bars: list[np.ndarray], key_root: int, mode: str,
                 bass_chroma: np.ndarray | None = None) -> list[Chord]:
-    """One chord per bar: the most plausible *sequence* (Viterbi), not each bar on its own.
+    """The chord of every bar, or two where it changes in the middle: the most plausible *sequence* (Viterbi).
 
     All 24 major/minor triads can occur, but chords that belong to the key are favoured, and
     changing chord has a small cost, so passing notes and melody don't cause flicker.
@@ -116,6 +127,7 @@ def _bar_chords(chroma: np.ndarray, frame_times: np.ndarray, bars: list[np.ndarr
 
     if not bars:
         return []
+    bars = [h for b in bars for h in ((b[0], b[2]), (b[2], b[-1]))]
     raw = np.array([bar_vec(chroma, b) for b in bars])
     level = np.linalg.norm(raw, axis=1)
     vecs = raw / np.maximum(level[:, None], 1e-9)
@@ -128,17 +140,18 @@ def _bar_chords(chroma: np.ndarray, frame_times: np.ndarray, bars: list[np.ndarr
         for i, ch in enumerate(states):
             score[:, i] += 0.35 * sure[:, 0] * bv[:, ch.root]
     score *= np.clip(level / (np.median(level) + 1e-9), 0.05, 1)[:, None]  # near-silent bars follow their neighbours
-    stay = 0.04
+    stay = (0.04, HOLD)  # over a bar line, inside a bar
     dp, back = score[0].copy(), np.zeros((len(bars), 24), dtype=int)
     for t in range(1, len(bars)):
         jump = int(np.argmax(dp))
-        keep = dp + stay
+        keep = dp + stay[t % 2]
         back[t] = np.where(keep >= dp[jump], np.arange(24), jump)
         dp = np.maximum(keep, dp[jump]) + score[t]
     path = [int(np.argmax(dp))]
     for t in range(len(bars) - 1, 0, -1):
         path.append(int(back[t][path[-1]]))
-    return [states[i] for i in reversed(path)]
+    path = path[::-1]
+    return [replace(states[i], then=replace(states[j]) if i != j else None) for i, j in zip(path[::2], path[1::2])]
 
 
 def _chroma(mono: np.ndarray, sr: int) -> np.ndarray:
@@ -321,10 +334,11 @@ def retime(a: Analysis, rate: float, semitones: int = 0, beat_mult: float = 1.0)
         merged = np.empty(len(beats) + len(mids))
         merged[0::2], merged[1::2] = beats, mids
         beats, downbeat = merged, downbeat * 2
-        chords = [c for c in chords for _ in range(2)]  # each old bar is now two bars
+        chords = [h for c in chords for h in (replace(c, then=None), c.then or c)]  # each old bar is now two bars
     elif beat_mult == 0.5:
         beats, downbeat = beats[downbeat % 2 :: 2], downbeat // 2 + 2 * a.pair
-        chords = chords[a.pair :: 2]
+        one, two = chords[a.pair :: 2], chords[a.pair + 1 :: 2]  # two old bars are one new bar, with a chord for each half
+        chords = [replace(c, then=None if i >= len(two) or (d := replace(two[i], then=None)) == replace(c, then=None) else d) for i, c in enumerate(one)]
     # Keep `chords` aligned with bars(), which start at downbeat % 4.
     extra_bars, downbeat = divmod(downbeat, 4)
     if chords and extra_bars:

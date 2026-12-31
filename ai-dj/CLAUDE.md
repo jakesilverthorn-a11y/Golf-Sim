@@ -33,6 +33,14 @@ djai transform song.mp3 -g avicii -o out.mp3
   Clarity's chant as "not in tune with the drop at all": 0.40 against 0.16 on the record. Two causes. We put chords of our own under a chant written for others: in an
   "own drop" the song's chords and bass now play (`chanted`), louder, under our beat. And distorting the bass (`growl`) makes a major third, wrong under every minor
   chord and 10 dB over the riff: `partybass` and `snarl` have octaves and fifths only.
+- **A drop must share its chords, its band and its timing with the song.** The user heard two drops as "not aligned with the song" and "instruments just thrown in",
+  and liked every moment where the song's own band plays. Four causes, all measured. (1) `Chord.then`: many songs change chord twice a bar (We Got History A minor/G,
+  F/C, which VAVO plays all through its drop); we knew one a bar, so riff and bass were wrong half the time. Use `chord.at(part)`, never the root alone.
+  (2) An "own drop" is the bars that *follow the chorus*, as recorded: voice, synths and bass of `Form.own` stay one block (`crowd`, `OWN_DROP`) with our beat under it.
+  A later chant had another line over it and came in halfway through its phrase. (3) The band in the drop is levelled against the stab and chopped to its rhythm
+  (`Party.band`, `chop`, `_chopped`); as a share of its old level it lay 20 dB under. (4) Stretching a song by a quarter hands it back 10 ms late: `warp_stems` measures again.
+- A drop's music does not stop between hits: `Party.bed` holds the stab's chord under it. Seven professional sources: music falls 8 to 19 dB between hits, the kick has 7 to 12 dB
+  less at 150 Hz to 1 kHz than at its bottom, bass 2 to 10 dB under the kick. New chords (`drop_chords`) only where the song's own rub clearly worse against the voice.
 - `own_loop` only repairs the odd misheard chord (80% of bars must agree): at 60% it put the second half of We Got History's chorus under its first half.
 - Country drops are led by saws with the song's own guitars behind (`Party.band`): a made-up slide guitar was heard as "electric piano or something".
 - A pick-up of half a bar belongs before the drop (`find_choruses`, `late`): We Got History's drop came a bar early.

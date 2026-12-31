@@ -53,7 +53,7 @@ combination, and click **Use these settings** on any result to go back to it.
    others build up with the whole chorus and sing it again over the beat. The verse stays as full as the singer.
    A dance drop is a hard kick and clap, one bass, one riff and the singer. Every style has its own
    of each, and its own running order and speed: organ bass and piano for house, a bouncing bass and
-   almost nothing else for tech house, banjo and a stomp for country EDM, glittering sixteenths for trance. The verse, lift and build are played by the style's instruments too, and the drop gets chords the style likes when they fit what is sung. Another network listens for the instruments in the recording, and
+   almost nothing else for tech house, banjo and a stomp for country EDM, glittering sixteenths for trance. The verse, lift and build are played by the style's instruments too, and the drop keeps the song's own chords and lets its own band play the riff along with the synths. Another network listens for the instruments in the recording, and
    those play along quietly behind the style's own, with a second one joining for the last drop.
    Which of a style's rhythms is used comes from how the chorus is sung, and recordings that are slightly sharp or flat are moved into tune
    with the new parts. *Drop sound* in the app (`--drop-sound`) puts an instrument of your choice in front. Every dance style
@@ -214,7 +214,7 @@ effects and feed them back with `--preset`.
 
 | File | Role |
 |---|---|
-| `djai/analysis.py` | tempo, beats, downbeats, key, per-bar chords |
+| `djai/analysis.py` | tempo, beats, downbeats, key, chords (up to two a bar) |
 | `djai/effects.py` | time-stretch/pitch/formants (Rubber Band), varispeed, EQ, reverb, delay, modulation and DJ effects, mastering |
 | `djai/stems.py` | vocals / drums / bass / other separation (MDX-Net networks, simple fallback, or Demucs) |
 | `djai/models.py`, `djai/beats.py` | model downloads; neural beat and bar-line tracking |
