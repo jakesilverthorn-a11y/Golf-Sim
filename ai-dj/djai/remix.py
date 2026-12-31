@@ -803,13 +803,13 @@ class Party:
     stab: tuple
     top: tuple = (("openhat", "..X...X...X...X.", -5), ("hat", "x.xxx.xxx.xxx.xx", -15))  # sound, pattern, dB
     later: tuple = (("shaker", "x-xxx-xxx-xxx-xx", -13),)  # what joins after eight bars
-    loud: tuple[float, float, float] = (5.0, 3.0, -6.0)  # drums, bass, stab: dB against the voice
+    loud: tuple[float, float, float] = (8.5, 6.0, -2.5)  # drums, bass, stab: dB against the voice
 
 
 PARTIES = {
     "bounce": Party(("donk", "..X..X.X..X..XX.", "RR8RR8", 1, 1.3), ("stab", "......X......X..", "C", 4, 1.0), later=(("shaker", "x-xxx-xxx-xxx-xx", -13), ("conga", "..x....x..x.x...", -12))),
-    "festival": Party(("bass", "..XX..XX..XX..XX", "R", 1, 0.9), ("supersaw", "X..X..X...X.X...", "C", 4, 0.8), later=(("ride", "x.x.x.x.x.x.x.x.", -9),), loud=(5.5, 2.5, -4.5)),
-    "club": Party(("organbass", "..X...X...X..XX.", "RRR8", 1, 1.3), ("piano", "X..X..X...X.X...", "C", 4, 1.2), later=(("tambourine", "..x...x...x...x.", -11), ("conga", "..x....x..x.x...", -11)), loud=(5.0, 3.0, -4.0)),
+    "festival": Party(("bass", "..XX..XX..XX..XX", "R", 1, 0.9), ("supersaw", "X..X..X...X.X...", "C", 4, 0.8), later=(("ride", "x.x.x.x.x.x.x.x.", -9),), loud=(9.0, 5.5, -1.5)),
+    "club": Party(("organbass", "..X...X...X..XX.", "RRR8", 1, 1.3), ("piano", "X..X..X...X.X...", "C", 4, 1.2), later=(("tambourine", "..x...x...x...x.", -11), ("conga", "..x....x..x.x...", -11)), loud=(8.5, 6.5, -1.5)),
 }
 PARTY: dict[str, str] = {}  # which style drops into which
 
