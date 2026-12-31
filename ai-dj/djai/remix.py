@@ -863,6 +863,8 @@ def party(parts: list[Layer], sections: list[Section], look: Party, take: int = 
             hit(clap, claps, -1, plain, "drop clap"), hit(clap, claps[:13] + "x" + "XX", -4, fill, "drop clap, rolling in"),
             hit("crash", "X...............", -6, ones, "drop crash"), hit("impact", "X...............", -4, ones, "drop impact"),
             hit("tom", "..........X.xXXX", -9, fill, "drop fill")]
+    lands = [s.start for s in drops]  # the first hit is the biggest of all (two pros: 1 to 2 dB over the beats after it; ours was 2 under)
+    out += [hit("crash", "X...............", 1, lands, "drop lands"), hit("bigclap", "X...............", 0, lands, "drop lands, clap"), hit("tom", "X...............", -5, lands, "drop lands, tom")]
     out += [hit(x, p, db, plain, f"drop {x}", pan=0.12) for x, p, db in look.top] + [hit(x, p, db, later, f"drop {x}, later", pan=-0.25) for x, p, db in look.later]
     if cast and cast.drums[0] not in {x for x, _, _ in look.later}:
         out.append(hit(cast.drums[0], cast.drums[1], -12, later, f"drop {cast.drums[0]}", pan=0.3))
