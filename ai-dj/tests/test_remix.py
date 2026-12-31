@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from djai.pipeline import choose_rate
+from djai import effects as fx
 from djai import genres, remix, warp
 from djai.analysis import Analysis, Chord, _bar_chords, beat_offset, smooth_beats
 
@@ -861,10 +862,15 @@ def test_new_drums_and_bass_can_be_heard_on_their_own():
     assert np.abs(kick[: SR // 100]).max() > 0.3 and np.isfinite(kick).all() and level("donk", 55.0) > 0.1
 
 
-def test_the_first_hit_of_a_drop_is_the_biggest(song40):
+def test_the_first_hit_of_a_drop_opens_wide_and_keeps_its_bass(song40):
     mix, final, secs, _ = _build(song40, "edm")
     from scipy import signal
-    top = signal.sosfiltfilt(signal.butter(4, 2500, "highpass", fs=SR, output="sos"), mix.mean(0))
-    drop = next(s for s in secs if s.kind == "drop")
-    first = lambda b, k: float(np.sqrt(np.mean(top[int(final.bars()[b][k] * SR) : int((final.bars()[b][k] + 0.2) * SR)] ** 2)))  # noqa: E731
-    assert first(drop.start, 0) > 1.12 * max(first(drop.start + 1, 0), first(drop.start + 2, 0), first(drop.start + 1, 1))
+    bars, drop = final.bars(), next(s for s in secs if s.kind == "drop")
+    spans = [(int(bars[s.start][0] * SR), int(bars[s.end - 1][-1] * SR)) for s in secs if s.kind == "drop"]
+    done = fx.club_master(mix, SR, spans).mean(0)
+    top = signal.sosfiltfilt(signal.butter(4, 2500, "highpass", fs=SR, output="sos"), done)
+    low = signal.sosfiltfilt(signal.butter(4, 120, fs=SR, output="sos"), done)
+    beat = lambda x, b: float(np.sqrt(np.mean(x[int(bars[b][0] * SR) : int(bars[b][1] * SR)] ** 2)))  # noqa: E731
+    later = [drop.start + k for k in (1, 2, 4, 5)]
+    assert beat(top, drop.start) > 1.1 * np.median([beat(top, b) for b in later])
+    assert beat(low, drop.start) > 0.8 * np.median([beat(low, b) for b in later])

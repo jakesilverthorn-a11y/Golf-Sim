@@ -47,6 +47,9 @@ djai transform song.mp3 -g avicii -o out.mp3
   `PARTY_TONE`), and `_flow` filled the step back before each new eight bars. When a change in the mix does not show, look at what runs after it.
 - Check a drop on small speakers too: over 250 Hz it was 2.7 dB under the build before it. The bass has a growl for that, the build a lower `PARTY_PATH`.
   Voice against the whole drop, separated: -12 dB (FERDYN -13, Clarity -12, Gervais -12); ours was -7.
+- The gap after a hit is what people move to: drop stabs are dry (hardly any reverb), and everything pumps at 0.85 or more. The first hit of a
+  drop opens wider than the rest, but gently: a crash at +1 dB there made the limiter take 4 dB of bass out of that very beat.
+- The singer hides differences between styles: compare drops with the voice separated out (EDM/house 7 with it, 20 without).
 - Instruments must belong: `casts.pick` scores line-ups on what the recognizer hears, how held the tune is and how bright the band;
   `casts.tailor` lets in at most one family the song or style does not have (others get a synth, `STAND_IN`), `_introduce` plays it
   softly before the drop, and riff, answers and percussion take the pattern closest to the song's own groove (`groove_of`, `leans`).
