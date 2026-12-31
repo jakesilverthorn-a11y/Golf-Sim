@@ -49,9 +49,9 @@ combination, and click **Use these settings** on any result to go back to it.
    a build, a beat of near silence, then a drop about 10 dB louder than the verse, whose lead
    plays the singer's own chorus melody and brings the sung line back halfway. Twice, then out;
    bridges and extra choruses are left out. The voice is brightened to a finished-record tone.
-   Every style has its own drop, running order and speed: piano stabs and a beat that never quite
-   stops for house, 16 bars of big synth riff for EDM, banjo and fiddle for country EDM, a gated
-   lead for trance, and so on. The verse, lift and build are played by the style's instruments too, and the drop gets chords the style likes when they fit what is sung. Another network listens for the instruments in the recording, and
+   A dance drop is a hard kick and clap, one bass, one short stab and the singer. Every style has its own
+   of each, and its own running order and speed: organ bass and piano for house, a bouncing bass and
+   almost nothing else for tech house, banjo and a stomp for country EDM, glittering sixteenths for trance. The verse, lift and build are played by the style's instruments too, and the drop gets chords the style likes when they fit what is sung. Another network listens for the instruments in the recording, and
    those play along quietly behind the style's own, with a second one joining for the last drop.
    Which of a style's rhythms is used comes from how the chorus is sung, and recordings that are slightly sharp or flat are moved into tune
    with the new parts. *Drop sound* in the app (`--drop-sound`) puts an instrument of your choice in front. Every dance style

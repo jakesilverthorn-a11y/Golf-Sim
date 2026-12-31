@@ -6,6 +6,7 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## Waiting to hear back
 
+- Drops cleared to a beat, one bass, one stab and the singer, with a harder kick, for every dance style but tropical: measured, not heard.
 - Every dance style rebuilt with its own drop, running order and speed, after Zedd's "Clarity": measured, not heard.
 - Loudness in one line, line-ups made to fit each song's instruments and groove, key that follows the speed: measured, not heard.
 - Tropical drops with a real lift, a slow pulse for slow songs, a sung last drop (after Kygo's Often): measured, not heard.
@@ -60,6 +61,8 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## What listeners said
 
+- Drops "don't make me want to party", "random instruments just playing"; of three versions "prob C" (the chorus sung from the
+  first beat), but "too much instruments and not enough beat". The stripped one: "better", still "a bit tame", needs "umph".
 - House drop "doesn't sound great", most drops "meh", and every remix of a song had the same style and the same "electric
   piano" (it was an organ, heard in the song and put in front everywhere). Styles should differ in instruments, flow and
   speed, and drops should be more defined. They sent Zedd's "Clarity" as the example.

@@ -39,6 +39,14 @@ djai transform song.mp3 -g avicii -o out.mp3
 - A drop is beat, bass, one set of chords, one lead (`crowd_drop`, `play_hook`, `BEAT_FIRST`); something joins after eight bars, more in the last.
   The user found the stacked version "too many instruments and not enough of the beat". Measure balance from the mixer's own buses:
   a separator files a synth bass under "other".
+- **The drop of every dance style but tropical is a `remix.Party`: kick, clap, one bass, one short stab, the singer.** The user heard riff drops with chords,
+  lead and answers as "random instruments just playing", then "too much instruments and not enough beat", and picked the version where the
+  chorus is sung from the first beat. `party()` clears the drop bars and puts the four parts in; the synth lead only plays in a drop nobody
+  sings in. The song's line-up (`Palette.cast`) chooses the stab and the percussion that joins; `Palette.front` replaces the stab.
+- What made those drops tame was our own finishing: `match_tone` pulled every one to the middle of two DJ sets and took the bass back out (now
+  `PARTY_TONE`), and `_flow` filled the step back before each new eight bars. When a change in the mix does not show, look at what runs after it.
+- Check a drop on small speakers too: over 250 Hz it was 2.7 dB under the build before it. The bass has a growl for that, the build a lower `PARTY_PATH`.
+  Voice against the whole drop, separated: -12 dB (FERDYN -13, Clarity -12, Gervais -12); ours was -7.
 - Instruments must belong: `casts.pick` scores line-ups on what the recognizer hears, how held the tune is and how bright the band;
   `casts.tailor` lets in at most one family the song or style does not have (others get a synth, `STAND_IN`), `_introduce` plays it
   softly before the drop, and riff, answers and percussion take the pattern closest to the song's own groove (`groove_of`, `leans`).
