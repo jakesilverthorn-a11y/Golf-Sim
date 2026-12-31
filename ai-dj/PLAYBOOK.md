@@ -1,10 +1,11 @@
 # How DJs build a remix: what we learned, and the pattern to follow
 
 Written 31 December 2026, before any of it is in the app. Two kinds of evidence, kept apart:
-**measured** (taken apart with our own tools: Zedd's "Clarity", FERDYN's "Hot N Cold", Kygo's "Often", Cedric Gervais's
-"Young and Beautiful", each remix beside its original, plus two DJ sets) and **read** (articles and papers, linked).
-Four songs are a small sample: a rule that all four share is strong, one that a single song shows is a hint.
-Nothing here was judged by ear.
+**measured** (taken apart with our own tools) and **read** (articles and papers, linked). Measured: six remixes or dance songs, five of them beside
+their originals (FERDYN's "Hot N Cold", Kygo's "Often", Cedric Gervais's "Young and Beautiful", VAVO & DLAY's "We Got History", DJ Tropical's "My Heart Will Go On"),
+Zedd's "Clarity" itself, and the eleven clearest drops of two DJ sets (Country EDM Party Mix 8, Two Friends Big Bootie 15): **23 drops** in all.
+Drops of one song resemble each other, so that is fewer than 23 independent examples. Nothing here was judged by ear.
+The set drops were picked *because* the bass leaves and comes back, so they cannot prove that it should.
 
 ## 1. What was wrong with our remixes
 
@@ -12,33 +13,46 @@ The listener's words first, then what the measurements said.
 
 | Heard | Measured | Pros | Ours |
 |---|---|---|---|
-| "it sounds like it's only vocals" at the start | sung moments in the first verse where everything else is 6 dB or more under the voice | originals 0, 0, 2 and 14%; FERDYN 10, Kygo 20, Gervais 35% | Clarity **62%**, Often **45%** (band 15 dB under for half a minute) |
-| same | median length of a stretch without bass | 8 to 19 s | **66 s** (EDM, tech house) |
+| "it sounds like it's only vocals" at the start | sung moments in the first verse where everything else is 6 dB or more under the voice | originals 0, 0, 0, 2 and 14% (My Heart Will Go On, a ballad, 51%); VAVO 0, FERDYN 10, Kygo 20, DJ Tropical 33, Gervais 35% | Clarity **62%**, Often **45%** (band 15 dB under for half a minute) |
+| same | median length of a stretch without bass | 6 to 19 s | **66 s** (EDM, tech house) |
 | Clarity "already had a drop with guys singing" | how often its chant (1:09 to 1:36, no words) is used in our remix | it *is* the drop, 16 bars | **never**; one passage of the chorus (0:55 to 1:06) loops through both drops |
 | "great build up" | what plays in the build | the whole chorus, over bass and chords, nothing thinned out | short lines, band 17 dB down, no bass |
-| "drops aren't as good" | the drop's chord part above 130 Hz, against its own total | Clarity -7 -5 -9 -15 dB per octave, FERDYN (the leanest) -9 -10 -14 -21 | -13 -14 -20 -30: 4 to 9 dB emptier than the leanest, 6 to 15 than Clarity. "Too many instruments" had been answered by removing the music |
+| "random instruments", "all the same" | chord hits that fall *between* the beats, per bar of the drop | 2 to 3; 22 of 23 drops have them, and none repeats one beat | **0**; two of our three drops play `..X. ..X. ..X. ..X.` and nothing else |
+| "drops aren't as good" | the drop's music at 1-4 kHz, against the whole, singer on top | -19 dB (middle half -21 to -15) | -23 to -29: dull where a riff bites. Below 1 kHz we match |
+| the drop does not lift | music above 150 Hz / bass under 120 Hz, bars 8 to 3 before the drop | -12 / -12 dB (single songs), -8 / -15 (sets) | **-19 / -35**: thin, and hardly any bass |
+
+*Corrected:* an earlier version said our drops were 6 to 15 dB emptier and too alike from bar to bar. Both were wrong. Our bass is sorted with the band when a song is taken
+apart, which hid the chords; and the sets' drops repeat as much as ours (0.8). The rhythm and the bars before the drop are the real gaps.
 
 **Two causes in the code.** (1) `words.listen` runs a *speech* filter (`vad_filter=True`) that throws loud, layered singing away: Clarity has
-no words from 0:53 to 2:05 and none after 2:30, i.e. no chorus at all. Off, the same model finds 50 words instead of 10 there, and 113 instead
-of 11 in FERDYN's. (2) `SCENES` gives the first half of a verse one soft instrument and turns the song's band down to 20-55%.
+no words from 0:53 to 2:05 and none after 2:30, i.e. no chorus at all. Over seven songs the filter leaves
+**59%** of the singing with words, and **92%** without it (My Heart Will Go On 19 and 85%, Clarity 27 and 81%, Hot N Cold 73 and 98%), with about 10 of 2,000 words put where nobody sings (`research/deaf.py`). (2) `SCENES` gives the first half of a verse one soft instrument and turns the song's band down to 20-55%.
 
 ## 2. The shared pattern
 
-1. **The full chorus is heard before the drop** (Zedd, Gervais, FERDYN; Kygo saves it for his second drop). It is the build: 8 to 16 bars, in the original order, over bass, chords and light drums.
-2. **The drop answers it** with one strong musical idea and little singing: a riff, a wordless voice, or one hook line.
-3. The singer comes in **whole passages, never one line looped** through a drop. Gervais and FERDYN keep the original order; Kygo moves whole passages. Speed +0 to 9% (Kygo +19%, from 67 BPM), pitch 0 or +1.
-4. **The verse is full.** Everything else together is about as loud as the voice (0 to 3 dB under); in the chorus before the drop from 2 dB under (Clarity) to 4 dB over (Gervais).
-5. Above 300 Hz the parts without bass are nearly as loud as the drops (DJ sets: 0 and +1 dB apart, FERDYN +1, Kygo +3, Clarity +4, Gervais +6).
-   The drop is big because **kick and bass arrive**, not because what came before was thin.
+1. **The chorus is where the drop is.** Either it is sung right before the drop and *is* the build (Zedd, Gervais, FERDYN, DJ Tropical), or it is sung *on* the drop (VAVO, FERDYN, later drops of Kygo and Zedd).
+   FERDYN, Kygo and VAVO do both in a row: once without the beat, then again with it.
+2. **Whole passages, never one line looped.** Original order, line by line, except Kygo, who moves whole passages. Pitch 0 or +1. Speed: Gervais +9%, Kygo +19%, VAVO **+22%** (98 to 120).
+3. **What comes before the drop is full.** Everything else together is as loud as the voice (middle values -0.4, -0.6 and -0.1 dB), 1 to 5% of sung moments bare. Music above 150 Hz is as loud before the drop as in it (sets: -7 before, -8 in it).
+4. **The drop is the bass and the drums arriving.** Bass under 120 Hz goes from -12 or -15 to -6 dB, drums from -14 to -5. Above 300 Hz the drop is *no louder* than what came before (-1 dB in songs, -2 to -3.5 in the sets).
+   In the last two bars the bass leaves.
+5. **The riff makes room for the singer.** Singer on the drop (14 drops): music -10.5 dB, and dark, -19 at 1-4 kHz. Singer away (9 drops): music -7, and bright, -12.5. (Voice against 1-4 kHz: rank correlation -0.66, p < 0.001.)
+6. **The riff is new, the singer is not.** No drop's riff matched its original clearly better than luck does (never by more than 0.06), while the singers do: VAVO 0.92 against 0.58, Gervais 0.88 against 0.57, FERDYN 0.61 against 0.52 (`research/quote.py`). The song's own chords stay (Gervais: exactly).
+7. **The riff has its own rhythm**, 6 to 8 hits a bar, mostly off the beat, several between the beats, different in the second half of the bar:
+   Clarity `.XX. .Xx. .Xx. .Xx.`, VAVO `x.x. ..xx ..X. .x..`, Gervais `x.Xx .x.X .X.. x.X.`, a Country EDM drop `...X ..X. .X.. ..X.`. The bass has a rhythm of its own too.
 
-### Four ways to do it (bars)
+### Six ways to do it (bars)
 
-| Plan | Before the drop | Drop | Use when |
+| Plan | Before the first drop | Drop | Use when |
 |---|---|---|---|
-| **Zedd** (own drop) | intro 4, verse 16, pre-chorus 8, chorus 8 | **16 of chant over the chord riff, then 8 of the chorus sung over the same beat** | the song already is a dance song, or has a wordless voice hook |
-| **Gervais** (riff) | drums and riff 8-10, held chords 8, verse 16, whole chorus 16 with bass and light drums | 16: riff alone 4, last hook line 4, a wordless "ah" on repeat 8. The last drop is longer | a big sung chorus, a slow or sad song |
-| **FERDYN** (sing-along) | verse 16 (bass and groove from bar 8), whole chorus 16 over a light groove | 16: the same chorus again from beat one, 11-13 dB under the whole | a party song everyone knows |
-| **Kygo** (melody) | 2-4 of air, **the drop's riff for 4 bars**, then straight to the song's strongest lines 8, build 4 | short, 4-8 bars, riff with chopped voice; later drops carry the chorus on top | mellow or slow songs, tropical |
+| **VAVO** (straight in) | verse 16 from the first second, piano and synth at the voice's level, a few drums from bar 12, bass out for two bars; drop at 0:32 | **the chorus itself, 16**, voice -8 under the whole; the beat stays for verse two; breakdown 16 = the whole chorus again over the song's steel guitar; last drop = the chorus again | country, pop and party songs with a chorus everyone sings. Short: 2:11 |
+| **FERDYN** (sing-along) | verse 16 (bass and groove from bar 8), whole chorus 16 over a light groove; 0:58 | 16: the same chorus again from beat one, -11 | the same, with a longer run-up |
+| **Gervais** (riff) | drums and riff 8, held chords 8, verse 16, whole chorus 16 with bass and light drums; 1:24 | 16: riff alone 4, last hook line 4, a wordless "ah" on repeat 8 | a big sung chorus, a slow or sad song |
+| **DJ Tropical** (riff, then singer) | verse and chorus 32 over chords, soft claps from bar 8; 0:59 | 8 of a bright new riff **without the singer**, then 16 of the next sung passage over the same beat | ballads |
+| **Zedd** (own drop) | intro 4, verse 16, pre-chorus 8, chorus 8; 1:09 | **16 of chant over the chord riff, then 8 of the chorus over the same beat** | the song already is a dance song, or has a wordless voice hook |
+| **Kygo** (melody) | 2-4 of air, **the drop's riff for 4 bars**, the song's strongest lines 8, build 4; 1:00 | short, 4-8, riff with chopped voice; later drops carry the chorus on top | mellow or slow songs, tropical |
+
+The voice in "My Heart Will Go On" is not the original recording (0.71 alike, luck gives 0.69), so it says how to build a ballad remix but nothing about treating a real singer.
 
 ## 3. The order of work
 
@@ -51,20 +65,21 @@ So a verse is the drop minus parts, never a separate little arrangement.
 2. **Decide what stays.** ["Keep the recognizable hook and rebuild everything else"](https://musicproductionwiki.com/articles/how-to-make-a-remix). A signature that is a wordless voice or a famous riff belongs *in the drop*.
    If the song is a dance song, change the beat, bass and sounds around its drop and keep its shape.
 3. **Pick the plan** (table above) from the song, then the style's kit (section 5).
-4. **Write the drop:** kick, clap, bass, and *one* big chord or riff part that fills 120 Hz to 4 kHz, plus the signature.
+4. **Write the drop:** kick, clap, bass, and *one* chord or riff part with its own rhythm (rule 7), dark if the singer stays and bright if not (rule 5), plus the signature.
 5. **Subtract backwards:** chorus = drop minus the big kick and riff; verse = chorus minus drums; intro = verse minus the singer, plus a taste of the riff.
 6. **Check against section 6**, then listen.
 
 ## 4. Section by section
 
 - **Intro.** Never bare: [drums or a filtered loop plus one teasing element](https://musicproductionwiki.com/articles/how-to-make-a-remix), [something new every 4 to 8 bars](https://mixelite.com/blog/edm-song-structure/). Play the drop's riff softly or in full (Kygo: 0.89 alike to his drop, at 0:12).
-- **Verse.** Chords filling 120 Hz to 1 kHz from its first bar, at the voice's level. Bass and a light groove by bar 8. Room for the voice at 1-4 kHz, not silence.
+- **Verse.** Chords filling 120 Hz to 1 kHz from its first bar, at the voice's level. In four of six the singer starts within the first four bars. Bass and a light groove by bar 8 to 12. Room for the voice at 1-4 kHz, not silence.
 - **Chorus as build.** Bass stays, drums grow, everything opens up. In the last 4 to 8 bars: [snare 1/4, 1/8, 1/16](https://djjeffdesantis.com/knowledge-base/anatomy-of-a-drop/), risers that get louder, kick out for the last bar or two, a beat of air or one word.
 - **Why that works.** Solberg & Dibben ([2019](https://eprints.whiterose.ac.uk/id/eprint/145911/1/Solberg&Dibben2019.pdf)) measured skin response of 24 listeners: highest at the drop. The strongest of their four tracks (Madeon, "Icarus") had the *shortest* run-up (32 s; the others 62-97), the only breakdown that really
   contrasted, long risers with growing volume, and a drum roll ending in five off-beat hits. Solberg ([2014](https://dj.dancecult.net/index.php/dancecult/article/download/451/457)) adds the bass and kick leaving and coming back.
 - **Drop.** 16 bars, in two halves: the idea, then the idea plus one thing. Hits between the beats, not only on or off them: *some* syncopation makes people want to move, [none or a lot does less](https://pmc.ncbi.nlm.nih.gov/articles/PMC4165312) (a later movement study only partly agrees).
-  Bars should be about 0.55-0.70 alike to the one four before (ours 0.80-0.88: too much the same).
+  A ready pattern to start from is the double tresillo, [16 steps split 3:3:3:3:2:2](https://soundquest.net/rhythm/r-1/clave-and-tresillo/2/): `X..X ..X. .X.. X.X.`
 - **After it.** Two bars of tail, then a verse that is full again. Second drop: [one thing changed](https://mixelite.com/blog/edm-song-structure/), as long or longer.
+- **Where a section may start.** On the first beat of a four-bar group: [a published cue-point finder](https://arxiv.org/pdf/2007.08411) built on that rule and on "something new must happen here" was right 86% of the time.
 - **Tempo.** [Up to 10% is safe, 30% is a chipmunk; slowing "will sap the energy"](https://www.soundonsound.com/techniques/remix-business-part-3). Pitch: [two or three semitones at most](https://musicproductionwiki.com/articles/how-to-make-a-remix).
 - **Chords.** Keep them, move to the relative minor or major, or write new ones that contain the notes she holds. Gervais and FERDYN stayed close to the song's own.
 
@@ -82,22 +97,28 @@ So a verse is the drop minus parts, never a separate little arrangement.
 | [Trance](https://www.soundonsound.com/techniques/remix-business-part-2) | 130-140 | nothing found | clean sub with mid basses above it | long chords against driving arpeggios |
 | [Tropical](https://feelyoursound.com/tropical-house/) | 100-120 (Kygo 80, measured) | light, not much weight on the beat | same 16-step rhythm as the chords | piano and pluck with octave jumps, flute, steel drum, marimba |
 
-Gaps: nothing solid was found on country EDM's sounds or tropical drums; the listener's Country EDM set is the better source and should be
-separated drop by drop. YouTube tutorials could not be read. Two Friends' interviews explain song choice (familiar songs, much trial and error), not technique.
+| Country EDM (tempo measured, [recipe read](https://www.musicradar.com/how-to/country-style-edm)) | VAVO 120; set 128-130 | kick, clap, shaker, ride on every beat | root notes in sixteenths | strummed guitar alone in the intro, piano on the off-beats, strings and guitar in the breakdown; in the drop a big saw doubles the guitar's hook |
+
+Country, measured: slide or steel guitar is heard in VAVO's breakdown (0.41) and only synth in the drop; the recognizer hears no country instrument in the set's drops but one faint banjo.
+So the song's guitar belongs in the intro, verse and breakdown. Dee Jay Silver keeps the original band: ["I want to keep Country Country"](https://www.littlerebellionmusic.com/blog/the-rise-of-the-country-dj-country-is-in-the-digital-age/).
+The recognizer is unsure of itself in busy music, so this is a hint.
+
+Gaps: nothing solid was found on tropical drums. MusicTech, EDM.com, Billboard and We Rave You refuse automated readers. YouTube tutorials could not be read. Two Friends' interviews explain song choice (familiar songs, much trial and error), not technique.
 
 ## 6. The checks a remix must pass before anyone hears it
 
-1. Sung moments left bare in the first verse: under 20% (`research/fill.py`).
+1. Sung moments left bare before the first drop: under 20%, and everything else within 3 dB of the voice (`research/fill.py`, `drops.py`).
 2. No stretch without bass longer than about 30 s, except one real breakdown.
-3. The whole chorus is heard, in order, before the first drop (`research/trace.py`).
+3. The first drop has the chorus right before it or on it, whole and in order (`research/trace.py`).
 4. No sung line comes more than twice in one drop.
 5. A wordless voice hook in the original (no words, 0.55+ alike to four bars earlier, 8 bars or more in a row) is in the drop (`research/chant.py`; Clarity 38 such bars, others 2 to 5 scattered).
-6. The drop's chord part above 130 Hz is within 4 dB of the references, octave by octave (`research/riff.py`).
-7. The drop's riff was heard earlier in the song.
-8. The parts without bass are at most 4 dB under the drop above 300 Hz.
+6. The riff hits between the beats at least twice a bar and does not repeat one beat (`research/drops.py`).
+7. Singer on the drop: music -6 to -16 dB, 1-4 kHz -15 to -21. Singer away: music -5 to -8, 1-4 kHz around -12.
+8. Bars 8 to 3 before the drop: music above 150 Hz no lower than -14 dB, bass under 120 Hz no lower than -20.
+9. Words found for at least 80% of the singing (`research/deaf.py`).
 
 ## 7. How to repeat the measurements
 
 From any folder: `python research/sep.py song.mp3 NAME` takes a song apart once into `learn/`; the other scripts read that.
 `trace.py ORIGINAL REMIX BPM SPEEDS LOW HIGH` says, for every two bars, which moment of the original the singing is from
-(`trace.py o_yb r_yb 126 1.06,1.086,1.11 -1 2`); trust it above about 0.7 sure. Never commit `learn/` or any song.
+(`trace.py o_yb r_yb 126 1.06,1.086,1.11 -1 2`); trust it above about 0.8 sure: another singer's version of the same song reaches 0.7. `drops.py` puts any number of drops side by side. Never commit `learn/` or any song.

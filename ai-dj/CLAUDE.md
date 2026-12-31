@@ -15,7 +15,7 @@ djai transform song.mp3 -g avicii -o out.mp3
 
 ## How the sound is decided
 
-- **Read `PLAYBOOK.md` before changing any arrangement.** It is what four remixes measured beside their originals, two DJ sets and the reading
+- **Read `PLAYBOOK.md` before changing any arrangement.** It is what 23 pro drops, five remixes measured beside their originals and the reading
   say, with the pattern to follow and the checks a remix must pass. Where it disagrees with a note below, the playbook is newer.
 - Real songs beat test tones. Judge a change on a full song with singing, by measuring: level per
   section, voice against band, beats heard against the grid, bass energy, the ending.
