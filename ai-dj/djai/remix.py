@@ -823,7 +823,7 @@ PARTY: dict[str, Party] = {
     # round and warm: piano, long bass notes, tambourine
     "progressive_house": Party(("clubkick", "X...X...X...X..."), ("clap", "....X.......X..."), ("sub", "..X...X...X...X.", "R", 1, 1.8), (("piano", "X..X..X..X..X...", "C", 4, 2.0), ("guitar", "X..X..X..X..X...", "C", 3, 1.5), ("strings", "X.....X...X.....", "C", 4, 3.0)), (TAMB, HATS), (OPEN,), loud=(10.5, 8.0, 5.0), growl=0.15, bright=-1.0),
     # stomp and pickin'
-    "country_edm": Party(FLOOR, ("snare", "....X.......X..."), ("bass", "X.....X.X.....X.", "R5R5", 1, 1.6), (("banjo", "X.xX.xX.x.X.xXx.", "A", 4, 1.0), ("slide", "X.....X...X.....", "C", 4, 2.5), ("power", _HIT, "R", 2, 1.2)), (("tambourine", "x.x.x.x.x.x.x.x.", -9), ("rim", "..x...x...x...x.", -9)), (OPEN,), loud=(11.5, 8.5, 5.5)),
+    "country_edm": Party(FLOOR, ("snare", "....X.......X..."), ("bass", "..X...X...X..XX.", "R5R5", 1, 1.2), (("banjo", "X.xX.xX.x.X.xXx.", "A", 4, 1.0), ("slide", "X.....X...X.....", "C", 4, 2.5), ("power", _HIT, "R", 2, 0.8)), (("tambourine", "..X...X...X...X.", -7), ("rim", "..x...x...x...x.", -9)), (OPEN,), loud=(11.5, 8.5, 5.5)),
     # a club record: organ bass, piano, hands and congas all the way
     "house": Party(("clubkick", "X...X...X...X..."), HANDS, ("organbass", "..X...X...X..XX.", "RRR8", 1, 1.3), (("piano", _HIT, "J", 4, 1.3), ("organ", "..X..X....X..X..", "J", 4, 1.0), ("stab", "..X..X....X..X..", "J", 4, 1.0)), (("openhat", "..X...X...X...X.", -3), SHAKE), (TAMB, CONGA), loud=(11.0, 9.0, 5.0), growl=0.12, bright=-2.5),
     # dry and low: the bass is the tune
