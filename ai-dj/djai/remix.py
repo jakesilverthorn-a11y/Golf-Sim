@@ -1030,6 +1030,11 @@ def _seasoning(parts: list[Layer]) -> float:
     return 0.0 if not kit <= LIGHT_DRUMS else 10.0 if kit <= set(AIRY) else 3.0
 
 
+def _db_ratio(x: np.ndarray, y: np.ndarray) -> float:
+    """What to multiply y by to make it as loud as x."""
+    return float(np.sqrt(np.mean(x ** 2)) / (np.sqrt(np.mean(y ** 2)) + 1e-9))
+
+
 def _loud_db(x: np.ndarray, sr: int, bars: list[np.ndarray], use: list[int]) -> float | None:
     """Typical level of a bus over the bars where it plays."""
     seg = [_db(x[:, int(bars[b][0] * sr) : int(bars[b][-1] * sr)]) for b in use if b < len(bars)]
@@ -1759,6 +1764,7 @@ def _clear_the_words(buses: dict, vocal: np.ndarray, rest: np.ndarray, busy: np.
 # How loud a dance remix is from section to section, dB under its drop: (first bar, last bar). The typical moment of the
 # sets and remixes measured lies 2 to 3 dB under their loudest, 5 at most; ours lay 5 to 6 under, with leaps of 14.
 PATH = {"intro": (-8.5, -7.0), "verse": (-7.0, -5.5), "lift": (-5.0, -4.0), "build": (-3.5, -2.0), "drop": (-0.5, 0.0), "end": (-6.0, -7.0), "dj": (-6.0, -4.0)}
+PARTY_PATH = {**PATH, "build": (-4.5, -4.0)}  # nearly all of a big drop is deep bass; the build must not beat it on small speakers
 TROPICAL_PATH = {**PATH, "lift": (-5.5, -5.5), "build": (-5.5, -5.0), "end": (-5.5, -7.0)}
 BREATH = -5.0  # the bar before the drop
 
@@ -2016,6 +2022,10 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
     target = dict(zip(("drums", "bass", "music"), BALANCE.get(g.category, (-4.0, -6.0, -7.0))))
     if big:  # the kick is the loudest thing in the room (measured); what comes next is the style's choice
         target.update(zip(("drums", "bass", "music"), PARTY[g.name].loud if g.name in PARTY else np.add(drop.loud[:3], BEAT_FIRST[:3])))
+    if club and g.name in PARTY and "bass" in buses:  # a growl on top of the bass: a phone cannot play the note, but it can play this
+        x = buses["bass"] / (np.percentile(np.abs(buses["bass"]), 99) + 1e-9)
+        growl = fx.lowpass(fx.highpass(np.tanh(5 * x), sr, 220, order=2), sr, 2200, order=1)
+        buses["bass"] = buses["bass"] + growl * (0.35 * _db_ratio(buses["bass"], growl))
     if big:
         for r in buses:
             if r == "music":  # the kick and bass own the bottom; the chords keep their body
@@ -2108,7 +2118,7 @@ def build(stems: dict[str, np.ndarray], sr: int, a: Analysis, g: Genre, extra: l
         want = np.zeros(len(bars))
         # dB relative to the drop, as measured: the climb is what makes the drop feel big
         # (first and last bar of a section; `_flow` sees to every single bar once everything is mixed)
-        path = TROPICAL_PATH if g.form == "tropical" else PATH
+        path = TROPICAL_PATH if g.form == "tropical" else PARTY_PATH if g.name in PARTY else PATH
         goal = {kind: (p + q) / 2 for kind, (p, q) in path.items()}
         level_of = lambda s: _db(whole[:, int(bars[s.start][0] * sr) : int(bars[s.end - 1][-1] * sr)])  # noqa: E731
         base_db = np.median([level_of(s) for s in sections if s.kind == "drop"])

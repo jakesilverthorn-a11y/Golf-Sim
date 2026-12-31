@@ -364,7 +364,8 @@ CLUB_TONE = (-5.8, -7.3, -10.7, -10.9, -10.4, -12.4, -14.1, -16.1, -18.2)
 
 
 # What a drop you feel is made of (between the two hardest remixes measured): the floor carries it, the middle stays clear.
-PARTY_TONE = (-3.2, -5.6, -12.5, -13.0, -13.0, -13.5, -15.0, -15.0, -16.0)
+# Not barer than this: on a phone, which plays nothing under 250 Hz, the drop would be quieter than the build before it.
+PARTY_TONE = (-3.6, -5.8, -12.0, -11.5, -11.5, -12.0, -13.5, -14.0, -15.5)
 
 
 def band_levels(y: np.ndarray, sr: int) -> np.ndarray:
