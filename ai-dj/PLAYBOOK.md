@@ -118,10 +118,48 @@ Gaps: nothing solid was found on tropical drums. MusicTech, EDM.com, Billboard a
 9. Words found for at least 80% of the singing (`research/deaf.py`).
 
 10. The drop has the song's chords, both of them where it changes in the middle of a bar, and a wordless drop comes from the bars right after the chorus, uncut.
-11. In sixteenths, a drop's music above 150 Hz falls 8 to 19 dB between its hits, no more; the kick has at least 6 dB less between 150 Hz and 1 kHz than under 100 Hz; the bass stays 2 to 10 dB under the kick.
+11. `research/card.py`: no `*` in tone, bass and "before it" for a festival style.
+12. In sixteenths, a drop's music above 150 Hz falls 8 to 19 dB between its hits, no more; the kick has at least 6 dB less between 150 Hz and 1 kHz than under 100 Hz; the bass stays 2 to 10 dB under the kick.
 
-## 7. How to repeat the measurements
+## 7. The second round: 101 professional drops (1 January 2027)
 
+The first round compared 23 drops. This one measured **every clear drop of both sets, 101**, as finished mixes (`research/card.py`, figures in `research/pros.json`), and took
+**58** of them apart with the separator our own renders went through. Middle values, with the range eight in ten fall in. Nothing was judged by ear.
+
+| In the drop | Pros | Ours before | What it means |
+|---|---|---|---|
+| bass, emptiest sixteenth of a beat | -6 dB (-12 to -3) | **-27** | our bass stopped between hits; theirs is *held* and only steps back for the kick |
+| the same notes come back after 4 / 8 bars (taken apart) | 0.65 / 0.71 alike | 8 bars: **0.1** in We Got History | one chord loop runs under the whole drop, whatever the song does over it |
+| the riff's rhythm against four bars earlier | 0.8 | **0.1 to 0.4** | we turned the riff round in bars 5 to 7, which made it sound made up |
+| riff hits in a bar | 5.4 (4.0 to 7.4) | 6.5 to 7.4 | fewer hits, each one clearer |
+| music at 1-4 kHz, against the whole | -14 dB (-19 to -11) | -19 to -23 | dull: the riff did not bite |
+| middle of the music's notes | E5 to G5 | C#5 to D#5 | theirs plays higher |
+| clap, against the whole | -24 dB (-37 to -14) | **-10 to -13** | our clap was far too loud and covered riff and words |
+| voice, 2-8 kHz against 200-1000 Hz | -7.6 dB (-11.5 to -3) | -2 | our singer was sharper than any of theirs in a drop |
+| 500 Hz to 2 kHz, against the whole | -10 and -12 dB | -13.5 and -15 | our finishing (`PARTY_TONE`) pulled the middle out |
+| eight bars before the drop, against it | -2 dB (-4.4 to +3) | **-7** | the step into the drop was too big. The bass is what leaves: -8, -12, then -17 dB in the last two bars |
+| bar 8 | the whole loses 0.2 dB, the middle *gains* 1 | lost 2 | the riff runs through; at most the last beat is a fill (4 in 10 drops lose the bass there) |
+| bars 9 to 16 against 1 to 8 | middle and air +1 to +1.4 dB | 0 | the second half opens up a little |
+
+**VAVO and We Got History.** The chorus is 12 bars: a loop of two bars (A minor/G, F/C), then a tail that hangs on other chords. VAVO keeps the two-bar loop under all
+16 bars and lets the singer go on over it in the song's order. Ours followed the song into the tail and then looped the tail. Holding the loop rubs no more against the singing (0.203 both ways).
+
+**So a drop is:** one loop of two or four bars, held; a bass on its roots that never stops; a riff of five or six hits that says the same thing four times with a small answer in the
+fourth bar; a top note that agrees with what is being sung (`remix.top_line`); everything a little brighter and the clap softer than feels natural when building it.
+
+Read, and in line with it: [the same idea repeated, three times and then an answer; the bass leaves the kick its first sixteenth](https://www.musicradar.com/how-to/make-a-killer-drop);
+[one idea people remember](https://loststoriesacademy.com/blogs-and-tutorials/the-secret-to-writing-drops-that-people-actually-remember); [a short motif, repeated with slight changes, strong notes on chord tones](https://www.edmprod.com/ultimate-melody-guide/);
+[second half: same chords plus a layer](https://www.edmprod.com/the-three-ways-to-write-a-drop-a-songwriters-guide-to-the-loop-trap/); [the kick takes 6 to 9 dB out of the bass](https://theghostproduction.com/festival-edm-bigger-drop-session/), not more;
+[a lead in the centre with wide layers and an octave around it](https://www.native-instruments.com/blogs/blog/how-to-layer-leads).
+
+*Corrected on the way:* we first reported that our off-beat hats were far too quiet. They are not. Our renders had been taken apart at a lower quality (22 kHz, mono) than the pros', and
+that lost them. Compare only what went through the same steps, and check any big gap inside our own mixer before believing it.
+
+*Limits:* both sets are festival and country EDM for a big crowd, and mixed by DJs, often two songs at once. Tech house and techno are meant to be darker and barer than this table.
+
+## 8. How to repeat the measurements
+
+`python research/card.py MIX.mp3 SECOND BPM` puts one drop beside the 101 and marks what sticks out (`*` outside what eight in ten do). It takes seconds and needs nothing taken apart: run it on every new remix.
 From any folder: `python research/sep.py song.mp3 NAME` takes a song apart once into `learn/`; the other scripts read that.
 `trace.py ORIGINAL REMIX BPM SPEEDS LOW HIGH` says, for every two bars, which moment of the original the singing is from
 (`trace.py o_yb r_yb 126 1.06,1.086,1.11 -1 2`); trust it above about 0.8 sure: another singer's version of the same song reaches 0.7. `drops.py` puts any number of drops side by side. Never commit `learn/` or any song.
