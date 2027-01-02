@@ -6,6 +6,8 @@ Newest listener feedback goes first: it outranks everything below it.
 
 ## Waiting to hear back
 
+- Drops rebuilt on 101 measured ones: the chorus's loop held under the whole drop, chords that change on the song's own eighth, a bass without holes,
+  a riff that repeats and then answers, a softer clap, a brighter middle, a smaller step into the drop: measured, not heard.
 - Drops cleared to a beat, one bass, one stab and the singer, with a harder kick, for every dance style but tropical: measured, not heard.
 - Every dance style rebuilt with its own drop, running order and speed, after Zedd's "Clarity": measured, not heard.
 - Loudness in one line, line-ups made to fit each song's instruments and groove, key that follows the speed: measured, not heard.

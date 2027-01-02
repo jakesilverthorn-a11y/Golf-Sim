@@ -1,13 +1,16 @@
 """The remix engine: everything moves together, on the grid, with a sensible arrangement."""
 
+from dataclasses import replace
+
+import librosa
 import numpy as np
 import pytest
 
 from djai.pipeline import choose_rate
 from djai import effects as fx
-from djai import genres, remix, warp
+from djai import analysis, genres, remix, warp
 from djai.instruments import Layer, render_layers
-from djai.analysis import Analysis, Chord, _bar_chords, beat_offset, smooth_beats
+from djai.analysis import Analysis, Chord, _bar_chords, beat_offset, look_ahead, smooth_beats
 
 SR = 44100
 
@@ -338,16 +341,17 @@ def test_everything_ducks_under_the_kick_in_a_big_drop(song40):
     b = bars[drop.start + 2]
     q = (b[1] - b[0]) / 4
     power = lambda k: np.mean([np.mean(crack[int((t + k * q) * SR) : int((t + (k + 1) * q) * SR)] ** 2) for t in (b[0], b[2])])  # noqa: E731 - beats without a clap
-    assert power(0) > 2 * max(power(1), power(3))  # you hear every kick land; the open hat is on the third 16th
-    stop = drop.start + remix.PHRASE - 1
-    assert _loud(mix, bars, stop, stop + 1) < _loud(mix, bars, stop + 1, stop + 2) - 2
+    assert power(0) > 0.7 * max(power(1), power(3))  # in 101 professional drops the sixteenths beside a kick lie 0.4 and 0.7 dB under it up there, no more
+    eighth = drop.start + remix.PHRASE - 1
+    assert -3 < _loud(mix, bars, eighth, eighth + 1) - _loud(mix, bars, eighth + 1, eighth + 2) < 0.5  # a fill on its last beat, not a hole: theirs loses 0.2 dB
 
 
 def test_avicii_style_builds_a_whole_remix(song40):
     mix, final, secs, _ = _build(song40, "progressive_house")
     assert np.isfinite(mix).all() and [s.kind for s in secs].count("drop") == 2
     bars, drop, verse = final.bars(), next(s for s in secs if s.kind == "drop"), next(s for s in secs if s.kind == "verse")
-    assert _loud(mix, bars, drop.start, drop.end) - _loud(mix, bars, verse.start, verse.end) > 6
+    step = _loud(mix, bars, drop.start, drop.end) - _loud(mix, bars, verse.start, verse.end)
+    assert 4 < step < 8  # a clear step up, not a leap: in 101 professional drops what comes before lies 2 dB under, and at most 4.5 in nine of ten
 
 
 def test_a_song_is_only_taken_apart_once(tmp_path, monkeypatch):
@@ -678,6 +682,31 @@ def test_a_long_note_changes_with_the_chord_in_the_middle_of_a_bar():
         assert abs(12 * np.log2(pitch(p, q) / 440) + 69 - note) < 0.4, (p, note)
 
 
+def _pushed(cut, early):
+    """A song that goes Am/G | F/C, where the second chord of a bar comes in at `cut` and the first an eighth early or not."""
+    chords = [Chord(9, "min", then=Chord(7, "maj"), cut=cut), Chord(5, "maj", then=Chord(0, "maj"), cut=cut)] * 8
+    chords = look_ahead([replace(c, early=early) for c in chords])
+    a = Analysis(bpm=100.0, beats=np.arange(65) * 0.6, downbeat=0, key_root=9, mode="minor", chords=chords, duration=38.4)
+    play = lambda sound, notes, octave: render_layers([Layer(sound, "X.X.X.X.X.X.X.X.", notes=notes, octave=octave, length=1.9, follow_energy=False)], a, SR, int(38.4 * SR))[0]  # noqa: E731
+    return a, librosa.resample(play("piano", "C", 4).mean(0), orig_sr=SR, target_sr=22050), librosa.resample(play("bass", "R", 1).mean(0), orig_sr=SR, target_sr=22050)
+
+
+@pytest.mark.parametrize("cut, early", [(0.5, False), (0.375, False), (0.625, False), (0.5, True), (0.375, True)])
+def test_chords_change_on_the_eighth_where_the_song_changes_them(cut, early):
+    """We Got History is on G from the fourth eighth of the bar; a riff that waited for the fifth played A minor against it, once a bar."""
+    a, music, bass = _pushed(cut, early)
+    flat = [replace(c, cut=0.5, early=False, ahead=None) for c in a.chords]
+    got = analysis._push(flat, music, bass, a.bars())
+    assert {c.cut for c in got} == {cut} and all(c.early == early for c in got[1:])
+    assert got == flat  # the same chords: only when they sound is another matter
+
+
+def test_a_chord_that_comes_early_is_played_early():
+    c, d = look_ahead([Chord(9, "min", then=Chord(7, "maj"), cut=0.375), Chord(5, "maj", early=True)])
+    assert [c.at(i / 8).name for i in range(8)] == ["Am/G"] * 3 + ["G"] * 4 + ["F"]
+    assert d.ahead is None and c.transposed(2).at(0.9).name == "G" and c.name == "Am/G"
+
+
 def test_the_songs_own_band_plays_the_riff_in_the_drop():
     bars = [np.arange(5) * 0.5 + 2 * b for b in range(3)]
     parts = [Layer("supersaw", "X..X............", bars=[1], name="drop stab"), Layer("supersaw", "X.......X.......", bars=[1], name="drop stab's held chord")]
@@ -884,7 +913,7 @@ def test_a_drop_is_a_beat_one_bass_one_stab_and_the_singer():
         for b in (*range(16, 23), *range(24, 31)):
             assert len(at(b, "bass")) == 1 and len(at(b, "music")) == 1 + (name == "trance") and at(b, "drums") & set(remix.KICKS), (name, b)
         what = lambda b: {(l.sound, l.pattern) for l in parts if b in l.bars and remix.role(l.sound) != "drums"}  # noqa: E731
-        assert what(16) != what(20) and what(16) == what(18), name  # a question, held, and its answer
+        assert what(16) != what(19) and what(16) == what(18) and what(16) == what(20), name  # said three times, answered in the fourth bar, and again
         mine = remix._club_parts(g.layers, secs, [], g.form, remix.Palette(main="banjo", front=True), name)
         assert {l.sound for l in mine if 18 in l.bars and remix.role(l.sound) == "music"} == {"strum"}, name  # the one you asked for by name
     looks = [(p.kick, p.clap, p.bass, p.top) for p in remix.PARTY.values()]
@@ -1005,15 +1034,64 @@ def test_every_riff_is_a_whole_bar_with_hits_between_the_beats():
             assert len(r) == 16 and sum(i % 2 for i in on) >= 2 and len({r[i : i + 4] for i in range(0, 16, 4)}) > 1, (name, r)
 
 
-def test_the_riff_has_a_top_line_only_when_nobody_sings():
+def test_the_riff_has_a_top_line_louder_when_nobody_sings():
     S = remix.Section
     secs = [S(0, 8, 2, True, kind="build"), S(8, 24, 3, kind="drop"), S(24, 26, 1, kind="ring")]
     riff = remix.RIFFS["edm"][1]
     parts = remix._club_parts(genres.get("edm").layers, secs, [], "anthem", remix.Palette(riff=riff), "edm", 1, frozenset(range(16, 24)))
-    top = {b for l in parts if "top line" in l.name for b in l.bars}
-    assert top and top <= set(range(16, 24))
+    loud = lambda b: max(l.gain_db for l in parts if "top line" in l.name and b in l.bars)  # noqa: E731
+    assert all(loud(b) < loud(c) for b in range(8, 15) for c in range(16, 23))
     at = lambda b, name: {l.pattern for l in parts if l.name == name and b in l.bars}  # noqa: E731
-    assert at(9, "drop stab") == at(9, "drop bass") == {riff}  # the bass moves with it
+    assert at(9, "drop stab") == {riff} and at(9, "drop bass") == {"X" + riff[1:]}  # the bass moves with it
+    assert {l.length for l in parts if l.name == "drop bass"} == {0}  # and is held from hit to hit
+
+
+def test_a_bass_that_is_held_has_no_holes():
+    """In 101 drops the emptiest sixteenth of a beat is 6 dB under the fullest; ours was 27."""
+    a = Analysis(bpm=120.0, beats=np.arange(9) * 0.5, downbeat=0, key_root=0, mode="major", chords=[Chord(0, "maj")] * 2, duration=4.0)
+    line = lambda length: render_layers([Layer("partybass", "X..X..X...X..X..", notes="R", octave=1, length=length, follow_energy=False)], a, SR, 4 * SR)[0].mean(axis=0)  # noqa: E731
+    step = lambda x: 10 * np.log10(np.array([np.mean(x[int(i * SR / 8) : int((i + 1) * SR / 8)] ** 2) for i in range(32)]) + 1e-12)  # noqa: E731
+    assert np.ptp(step(line(0))) < 12 < np.ptp(step(line(1.0)))
+
+
+def _looped(chords, tune=None, bars=16, order=None):
+    S = remix.Section
+    form = remix.Form(order or list(range(4 + bars)), [True] * (4 + bars), [S(0, 4, 2, True, kind="build"), S(4, 4 + bars, 3, kind="drop")])
+    return form, remix.hold_loop(form, MAJ("C", "C", "C", "C") + chords, tune or {})
+
+
+def test_the_drop_keeps_the_choruss_loop_when_the_song_leaves_it():
+    """We Got History's chorus is a loop of two bars and then a tail. VAVO holds the loop under all of it."""
+    form, (under, found) = _looped(MAJ("Am", "F") * 4 + MAJ("F", "Em", "F", "C") * 2)
+    assert under[:4] == form.order[:4] and under[4:20] == [4, 5, 6, 7] * 4
+    assert [found[b].name for b in range(4, 20)] == ["Am", "F"] * 8 and form.order[4:20] == list(range(4, 20))  # she goes on in the song's order
+
+
+def test_a_loop_is_not_forced_on_a_song():
+    form, (under, found) = _looped(MAJ("Am", "F", "C", "G") * 4)  # a loop already
+    assert under == form.order and not found
+    form, (under, found) = _looped(MAJ("Am", "F", "C", "G", "Dm", "E", "F", "C") * 2)  # no loop at all
+    assert under == form.order and not found
+    tune = {b: [(0, 16, 64 if b < 12 else 68)] for b in range(4, 20)}  # she holds a G sharp over the tail, and that is why it has an E
+    form, (under, found) = _looped(MAJ("Am", "F") * 4 + [Chord(4, "maj")] * 8, tune)
+    assert under == form.order and not found
+
+
+def test_the_top_line_agrees_with_the_singer():
+    chords = MAJ("C", "C")
+    for note, voice in ((67, "G"), (64, "E")):
+        line = remix.top_line("X..X..X...X..X..", chords, [[(0, 16, note)]] * 2, 3)
+        sung = [round(12 * np.log2(remix._chord_freqs(chords[0], 5, x, 0)[0] / 440) + 69) % 12 == note % 12 for x in line]
+        assert len(line) == 5 and np.mean(sung) >= 0.4 and len(set(line)) >= 2, (voice, line)  # her note most, in a line that still moves
+    assert remix.top_line("X..X..X...X..X..", chords, [[], []], 3, (line,)) != line
+    assert remix.top_line("X..X", chords, [[], []], 3) == remix.top_line("X..X", chords, [[], []], 3)
+
+
+def test_bar_eight_keeps_going_up_to_its_last_beat():
+    S = remix.Section
+    parts = remix.party([], [S(0, 16, 3, kind="drop"), S(16, 17, 1, kind="ring")], remix.PARTY["edm"], riff=remix.RIFFS["edm"][0])
+    hits = lambda b, name: sorted({i for l in parts if l.name.startswith(name) and b in l.bars for i, c in enumerate(l.pattern) if c in "xX"})  # noqa: E731
+    assert hits(7, "drop kick") == [0, 4, 8] and max(hits(7, "drop stab")) >= 10 and max(hits(7, "drop bass")) >= 10
 
 
 def test_a_crowd_without_words_is_found_and_a_singer_is_not():

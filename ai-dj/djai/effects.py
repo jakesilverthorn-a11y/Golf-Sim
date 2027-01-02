@@ -365,7 +365,7 @@ CLUB_TONE = (-5.8, -7.3, -10.7, -10.9, -10.4, -12.4, -14.1, -16.1, -18.2)
 
 # What a drop you feel is made of (between the two hardest remixes measured): the floor carries it, the middle stays clear.
 # Not barer than this: on a phone, which plays nothing under 250 Hz, the drop would be quieter than the build before it.
-PARTY_TONE = (-4.0, -6.7, -10.6, -11.7, -11.7, -13.2, -14.4, -15.8, -17.5)  # the median of 12 professional files' loudest-bass bars, a touch brighter
+PARTY_TONE = (-5.0, -6.4, -10.0, -10.7, -10.2, -11.9, -13.4, -16.0, -20.0)  # the middle of 101 professional drops (research/pros.json), a little darker on top
 
 
 def party_tone(bright: float = 0.0) -> tuple[float, ...]:

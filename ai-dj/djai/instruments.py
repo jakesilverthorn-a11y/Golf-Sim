@@ -104,7 +104,7 @@ def partykick(sr, freqs, dur):
     t = np.arange(n) / sr
     f = 50 + 35 * np.exp(-t * 24) + 160 * np.exp(-t * 120) + 1500 * np.exp(-t * 400)
     body = np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t * 4.8) * np.clip((0.39 - t) / 0.12, 0, 1)
-    crack = _filt(_noise(n, 51), sr, "bandpass", (1800, 9000)) * np.exp(-t * 130) * 1.45
+    crack = _filt(_noise(n, 51), sr, "bandpass", (1800, 9000)) * np.exp(-t * 130) * 0.95
     knock = np.sin(2 * np.pi * np.cumsum(420 + 900 * np.exp(-t * 180)) / sr) * np.exp(-t * 75) * 0.3
     # between 150 Hz and 1 kHz a professional kick is 7 to 12 dB under its own bottom (seven sources); this one was 4 under, on top of the chords
     return (np.tanh(1.3 * body) * 1.05 + crack + knock).astype(np.float32)
@@ -150,8 +150,8 @@ def bigclap(sr, freqs, dur):
     for off, g in ((0.0, 0.8), (0.009, 0.7), (0.019, 1.0)):
         i = int(off * sr)
         env[i:] += np.exp(-t[: n - i] * 110) * g
-    hands = _filt(_noise(n, 41), sr, "bandpass", (1100, 7000)) * env * 1.5
-    room = _filt(_noise(n, 42), sr, "bandpass", (1800, 11000)) * np.exp(-t * 17) * np.minimum(1, t / 0.012) * 0.55
+    hands = _filt(_noise(n, 41), sr, "bandpass", (1100, 7000)) * env * 1.1
+    room = _filt(_noise(n, 42), sr, "bandpass", (1800, 11000)) * np.exp(-t * 17) * np.minimum(1, t / 0.012) * 0.42
     body = np.sin(2 * np.pi * np.cumsum(195 + 60 * np.exp(-t * 60)) / sr) * np.exp(-t * 32) * 0.55
     return (np.tanh(1.6 * (hands + room + body)) * _env(n, sr, 0.001, 1.0, 1.0, 0.03)).astype(np.float32)
 
@@ -252,10 +252,10 @@ def supersaw(sr, freqs, dur):
     n = int(dur * sr)
     out = np.zeros(n, dtype=np.float32)
     for f in freqs:
-        for det in (-0.12, -0.05, 0.0, 0.05, 0.12):
-            out += _saw(f * 2 ** (det / 12), n, sr, phase=np.random.default_rng(int(f)).uniform(0, 6))
-    out = _filt(out, sr, "lowpass", 9000)
-    return (out * _env(n, sr, 0.005, 0.2, 0.5, 0.05) / (5 * len(freqs)) ** 0.5).astype(np.float32)
+        for i, det in enumerate((-0.2, -0.13, -0.06, 0.0, 0.06, 0.13, 0.2)):
+            out += _saw(f * 2 ** (det / 12), n, sr, phase=np.random.default_rng(int(f * 10) + i).uniform(0, 6))
+    out = _filt(out, sr, "lowpass", 11000)
+    return (out * _env(n, sr, 0.008, 0.25, 0.6, 0.05) / (7 * len(freqs)) ** 0.5).astype(np.float32)
 
 
 def anthem(sr, freqs, dur):
@@ -961,6 +961,7 @@ def render_layers(layers: list[Layer], analysis: Analysis, sr: int, n_samples: i
         part = np.zeros((2, n_samples), dtype=np.float32)
         times: list[float] = []
         loop_bars = len(layer.pattern) // 16
+        rest = lambda pat, si: next((j for j in range(si + 1, 16) if pat[j] in _VEL), 16) - si  # noqa: E731, B023
         only = set(layer.bars) if layer.bars is not None else None
         for bi, bar in enumerate(bars):
             if only is not None and bi not in only:
@@ -979,17 +980,21 @@ def render_layers(layers: list[Layer], analysis: Analysis, sr: int, n_samples: i
                 start = int(max(0.0, t) * sr)
                 if start >= n_samples:
                     break
-                again = None
+                again = []
                 if layer.sound in DRUMS:
                     freqs: tuple[float, ...] = (float(hit_no),) if layer.sound in WALKING else ()
                     dur = step_dur * 4
                 else:
                     sym = layer.notes[hit_no % len(layer.notes)]
                     here = chord.at(si / 16)
-                    dur = step_dur * layer.length
-                    if here.then and si + layer.length > 9:  # a long note under two chords is two notes
-                        again = _in_reach(layer, _chord_freqs(here.then, layer.octave, sym, hit_no)), step_dur * (si + layer.length - 8)
-                        dur = step_dur * (8 - si)
+                    length = layer.length or max(1.0, rest(pat, si) - 0.15)  # 0: held until the next note
+                    dur = step_dur * length
+                    for at, new in reversed(chord.changes()):  # a long note under two chords is two notes
+                        first = int(round(16 * at))
+                        if si < first < si + length - 1:
+                            again.append((first, _in_reach(layer, _chord_freqs(new, layer.octave, sym, hit_no)), step_dur * (si + length - first)))
+                            length = first - si
+                    dur = step_dur * length
                     freqs = _in_reach(layer, _chord_freqs(here, layer.octave, sym, hit_no))
                 hit_no += 1
                 vel = _VEL[ch] * (1 + rng.normal(0, 0.05 * humanize) if humanize else 1.0)
@@ -997,8 +1002,8 @@ def render_layers(layers: list[Layer], analysis: Analysis, sr: int, n_samples: i
                 end = min(n_samples, start + note.shape[1])
                 part[:, start:end] += vel * note[:, : end - start]
                 times.append(t)
-                if again:
-                    note, start = render_note(layer.sound, sr, *again), int(grid[8] * sr)
+                for first, *what in again:
+                    note, start = render_note(layer.sound, sr, *what), int(grid[first] * sr)
                     end = min(n_samples, start + note.shape[1])
                     part[:, start:end] += vel * note[:, : max(0, end - start)]
         angle = (layer.pan + 1) * np.pi / 4  # equal power: centre leaves the sound as it is

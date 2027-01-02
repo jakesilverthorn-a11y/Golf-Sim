@@ -117,7 +117,7 @@ Gaps: nothing solid was found on tropical drums. MusicTech, EDM.com, Billboard a
 8. Bars 8 to 3 before the drop: music above 150 Hz no lower than -14 dB, bass under 120 Hz no lower than -20.
 9. Words found for at least 80% of the singing (`research/deaf.py`).
 
-10. The drop has the song's chords, both of them where it changes in the middle of a bar, and a wordless drop comes from the bars right after the chorus, uncut.
+10. The drop has the song's chords, both of them where it changes inside a bar, **on the eighth where the song changes**, and a wordless drop comes from the bars right after the chorus, uncut.
 11. `research/card.py`: no `*` in tone, bass and "before it" for a festival style.
 12. In sixteenths, a drop's music above 150 Hz falls 8 to 19 dB between its hits, no more; the kick has at least 6 dB less between 150 Hz and 1 kHz than under 100 Hz; the bass stays 2 to 10 dB under the kick.
 
@@ -146,6 +146,16 @@ The first round compared 23 drops. This one measured **every clear drop of both 
 
 **So a drop is:** one loop of two or four bars, held; a bass on its roots that never stops; a riff of five or six hits that says the same thing four times with a small answer in the
 fourth bar; a top note that agrees with what is being sung (`remix.top_line`); everything a little brighter and the clap softer than feels natural when building it.
+
+**When the chords change (2 January 2027).** A bar that holds two chords need not change in its middle. Counted in eighths, We Got History's loop is A minor for 3 and G for 5,
+then F for 3 and C for 5; VAVO's bass plays exactly that. We changed after 4 and 4, so a riff with a hit on the fourth eighth played A minor against the song's G, once in every bar: the
+"not aligned with the song" that was left after the chords themselves were right. Seven songs measured, each change learnt from half of its repeats and tried on the others:
+better in six, the same in the seventh. The next chord comes an eighth early in most changes of Clarity and half of Hot N Cold's, never in Young and Beautiful.
+The detector gave the right answer on nine made-up songs with a known one. In the app: `analysis._push`, `Chord.cut`, `Chord.early`, `look_ahead`.
+
+**VAVO's drop beside ours, both taken apart the same way.** Of 54 figures our country drop has one and our EDM drop two outside what eight in ten pros do; VAVO's own has fourteen (a bare, dry drop, and a good one: the range is a guide, not a goal). What still differed: the singer is a
+bigger part of theirs (-8 dB against the whole, pros -9, ours -10 to -11, now 1 dB up), and our loop came back too exactly (0.87 alike after two bars and 0.97 after eight; pros 0.60 and 0.92 at most in nine of ten).
+So the tune on top of the riff is another one from the ninth bar on.
 
 Read, and in line with it: [the same idea repeated, three times and then an answer; the bass leaves the kick its first sixteenth](https://www.musicradar.com/how-to/make-a-killer-drop);
 [one idea people remember](https://loststoriesacademy.com/blogs-and-tutorials/the-secret-to-writing-drops-that-people-actually-remember); [a short motif, repeated with slight changes, strong notes on chord tones](https://www.edmprod.com/ultimate-melody-guide/);

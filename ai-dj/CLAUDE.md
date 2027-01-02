@@ -27,7 +27,7 @@ djai transform song.mp3 -g avicii -o out.mp3
   lays it out. The chorus is always sung whole and in order, never one line round and round (the old form played its first four bars twice, then went round up to five times).
 - Before a drop everything is as full as the singer: the song's own band *and bass* stay (`role_of`, `g_bass`), `MUSIC_UNDER` and `LOW_UNDER` hold them against the
   voice four bars at a time, a synth bass (`floor`) only makes up what is missing, and all of it leaves in the last two bars.
-- `RIFFS`: a drop's stab plays a whole bar with two or more hits between the beats; the song picks among its style's four (`pick_rhythm(number=)`). In festival styles the
+- `RIFFS`: a drop's stab plays a whole bar with two or more hits between the beats, in festival styles five or six hits in all; the song picks among its style's four (`pick_rhythm(number=)`). In festival styles the
   bass moves with it (`Party.joined`): with an off-beat bass of its own, that off-beat was all one could make out. Nobody singing: louder, brighter (`FLOOR_ALONE`, `BITE`), with a top line (`MOTIFS`).
 - Tuning of a drop: measure it (chroma of the voice against everything else over 180 Hz, semitone clashes, beside the same bars of the original). The user heard
   Clarity's chant as "not in tune with the drop at all": 0.40 against 0.16 on the record. Two causes. We put chords of our own under a chant written for others: in an
@@ -39,6 +39,12 @@ djai transform song.mp3 -g avicii -o out.mp3
   (2) An "own drop" is the bars that *follow the chorus*, as recorded: voice, synths and bass of `Form.own` stay one block (`crowd`, `OWN_DROP`) with our beat under it.
   A later chant had another line over it and came in halfway through its phrase. (3) The band in the drop is levelled against the stab and chopped to its rhythm
   (`Party.band`, `chop`, `_chopped`); as a share of its old level it lay 20 dB under. (4) Stretching a song by a quarter hands it back 10 ms late: `warp_stems` measures again.
+- **Chords change where the song changes them, to the eighth** (`analysis._push`): `Chord.cut` is where in the bar `then` takes over, `Chord.early` says that a chord starts an eighth before its bar.
+  Ask `chord.at(part)` or `chord.changes()`, never "the second half". `look_ahead` comes last, when the bars are in playing order. We Got History is on G from the fourth eighth; we waited for the fifth.
+- **A drop is one loop of the song, held** (`hold_loop`): singer in the song's order, band and riff on the loop's two or four bars. Not for a song's own drop, nor where it rubs against the singing.
+  The bass is held from hit to hit (`Layer.length` 0) and only ducks; the riff says the same thing three times and answers in the fourth bar (`turned`); bar 8 runs on up to its last beat.
+  The riff's top note agrees with the sung one (`top_line`), under the singer too, and is another tune from the ninth bar on. All from 101 measured drops: playbook, section 7.
+- Run `research/card.py` on the drops of every new render. `PARTY_TONE`, `PARTY_PATH`, `BITE`, `HIGHER` and `loud` in `PARTY` were set by it: change them with the card, not by feel.
 - A drop's music does not stop between hits: `Party.bed` holds the stab's chord under it. Seven professional sources: music falls 8 to 19 dB between hits, the kick has 7 to 12 dB
   less at 150 Hz to 1 kHz than at its bottom, bass 2 to 10 dB under the kick. New chords (`drop_chords`) only where the song's own rub clearly worse against the voice.
 - `own_loop` only repairs the odd misheard chord (80% of bars must agree): at 60% it put the second half of We Got History's chorus under its first half.
@@ -64,6 +70,7 @@ djai transform song.mp3 -g avicii -o out.mp3
 - A drop is beat, bass, one set of chords, one lead (`crowd_drop`, `play_hook`, `BEAT_FIRST`); something joins after eight bars, more in the last.
   The user found the stacked version "too many instruments and not enough of the beat". Measure balance from the mixer's own buses:
   a separator files a synth bass under "other".
+- If tests or renders crash with a segmentation fault inside numba, its cache is damaged: set `NUMBA_CACHE_DIR` to an empty folder.
 - **The drop of every dance style but tropical is a `remix.Party`: kick, clap, one bass, one short stab, the singer.** The user heard riff drops with chords,
   lead and answers as "random instruments just playing", then "too much instruments and not enough beat", and picked the version where the
   chorus is sung from the first beat. `party()` clears the drop bars and puts the four parts in; the synth lead only plays in a drop nobody

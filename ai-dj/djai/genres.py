@@ -136,7 +136,7 @@ _add(Genre(
     name="country_edm",
     label="Country EDM",
     description="A country song for the dance floor: acoustic guitar and voice, then a club drop with banjo and big saws.",
-    bpm_range=(124, 128),
+    bpm_range=(120, 126),
     humanize=0.15, original_drums=0.1, original_lowcut=130, sidechain=0.85, reverb=0.12, width=1.2, eq=(2.5, 0, 1),
     layers=[
         Layer("clubkick", FOUR_ON_FLOOR, gain_db=1),
